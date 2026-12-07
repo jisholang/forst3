@@ -139,6 +139,9 @@ def main():
     if bad: log(f"  {len(bad)} Objekte liegen außerhalb des Reviers und werden als ungültig markiert")
     stand = datetime.now(timezone.utc).isoformat()
 
+    aus = [f for f in feats if f["einr"] and f["fid"] in AUSBLENDEN]
+    if aus: log(f"  {len(aus)} Punkte der Kanzel-Ebene ausgeblendet (abgebaut bzw. alte Doppelpunkte)")
+    feats = [f for f in feats if not (f["einr"] and f["fid"] in AUSBLENDEN)]
     rows = [{"id": f"{norm(f['layer'])}-{f['fid']}", "ebene": f["layer"], "qf_fid": f["fid"], "name": f["name"],
              "props": f["props"], "geom": f["geom"], "lat": f["lat"], "lon": f["lon"], "gueltig": f["ok"],
              "aktualisiert": stand} for f in feats]
@@ -171,11 +174,16 @@ ZUSTAND_MAP = {"gut": "gut", "neu": "gut", "repariert": "gut", "mäßig": "prüf
 # QField-Punkte der Kanzel-Ebene, die nicht als Einrichtung übernommen werden
 # (alte Doppelpunkte aus früherem Import bzw. noch nicht zugeordnet). Auf der Karte bleiben sie sichtbar.
 IGNORIEREN = {9, 10, 37, 38, 39,   # Dubletten (alte Punkte) zu 26, 25, 42, 24, 28
-              23, 40, 46}          # Südblick, Kappenzipfel Baumsitz, Neue Kanzel bauen: Zuordnung offen
+              23, 46}              # Südblick, Neue Kanzel bauen: Zuordnung offen
+
+# QField-Punkte der Kanzel-Ebene, die weder auf der Karte noch als Einrichtung erscheinen
+# (in QField noch vorhanden, im Revier aber abgebaut bzw. alte Doppelpunkte). Stand 07.12.2026.
+AUSBLENDEN = {9, 10, 37, 38, 39,   # alte Doppelpunkte zu U-Wiese, Kleine Sule, Streberger, Brache, Rohrmoos
+              24, 28, 40, 42}      # Rohrmosskanzel, Brache, Kappenzipfel Baumsitz, Strehberger: abgebaut
 
 def abgleich_einrichtungen(feats, stand, dry, vorhanden):
     """Kanzel-Ebene mit der Tabelle einrichtungen abgleichen (nur gültige Punkte)."""
-    kanzeln = [f for f in feats if f["einr"] and f["ok"] and f["fid"] not in IGNORIEREN]
+    kanzeln = [f for f in feats if f["einr"] and f["ok"] and f["fid"] not in IGNORIEREN | AUSBLENDEN]
     by_fid = {e["qf_fid"]: e for e in vorhanden if e.get("qf_fid")}
     by_name = {}
     for e in vorhanden:
