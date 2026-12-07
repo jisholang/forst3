@@ -316,7 +316,7 @@ const SPEC={
     {k:"klasse",l:"Klasse / Geschlecht",t:"text",list:"dl-klasse"},
     {k:"anzahl",l:"Stück",t:"number",min:1,step:1},
     {k:"gewicht",l:"Gewicht aufgebrochen gesamt (kg)",t:"number",min:0,step:0.1},
-    {k:"jagdart",l:"Jagdart",t:"select",opts:["Ansitz","Pirsch"]},
+    {k:"jagdart",l:"Jagdart",t:"select",opts:["Ansitz","Pirsch","Drückjagd"]},
     {k:"ort",l:"Ort / Einrichtung",t:"text",list:"dl-ort"},
     {k:"pirsch",l:"Pirsch: wo und wie",t:"textarea",full:true},
     {k:"erleger",l:"Erleger",t:"text",list:"dl-erleger"},
@@ -622,7 +622,7 @@ function vStrecke(){
       <td><span class="wa">${esc(r.wildart)}</span>${r.klasse?`<div class="small">${esc(r.klasse)}</div>`:""}</td>
       <td class="num">${stk(r)}</td>
       <td class="num">${r.gewicht!=null&&r.gewicht!==""?nf1.format(r.gewicht):""}</td>
-      <td class="opt">${r.jagdart==="Pirsch"?`<span class="chip plain">Pirsch</span> ${esc(r.pirsch||"")}`:esc(r.ort)}</td>
+      <td class="opt">${r.jagdart==="Pirsch"?`<span class="chip plain">Pirsch</span> ${esc(r.pirsch||"")}`:r.jagdart==="Drückjagd"?`<span class="chip plain">Drückjagd</span> ${esc(r.ort||"")}`:esc(r.ort)}</td>
       <td class="opt">${esc(r.erleger)}</td>
       <td>${artWarn(r)?`<span class="chip signal">${esc(r.art)}</span>`:`<span class="chip">${esc(r.art||"Erlegt")}</span>`}</td>
       <td class="opt">${r.verwertung&&r.verwertung!=="offen"?esc(r.verwertung):`<span class="small">offen</span>`}</td>
