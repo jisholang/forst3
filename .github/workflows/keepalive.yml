@@ -1,0 +1,39 @@
+name: Supabase aktiv halten
+
+# Kostenlose Supabase-Projekte werden nach einer Woche ohne Aktivität pausiert.
+# Dieser Ablauf fragt die Datenbank zweimal pro Woche kurz an.
+# Einmal im Monat schreibt er zusätzlich eine kleine Datei ins Repository,
+# weil GitHub geplante Abläufe in inaktiven Repositories nach 60 Tagen abschaltet.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Datenbank anfragen
+        run: |
+          URL=$(sed -n 's/^ *url: *"\([^"]*\)".*/\1/p' config.js)
+          KEY=$(sed -n 's/^ *anonKey: *"\([^"]*\)".*/\1/p' config.js)
+          curl -fsS -X POST "$URL/rest/v1/rpc/ping" \
+            -H "apikey: $KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}'
+
+      - name: Repository aktiv halten (Anfang jedes Monats)
+        run: |
+          if [ "$(date +%d)" -le 4 ]; then
+            date -u +%Y-%m-%dT%H:%MZ > .github/letzter-ping.txt
+            git config user.name "keepalive"
+            git config user.email "keepalive@users.noreply.github.com"
+            git add .github/letzter-ping.txt
+            git commit -m "Keepalive" && git push || true
+          fi
