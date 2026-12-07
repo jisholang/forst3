@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3d5838">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Forst 3">
@@ -183,6 +183,10 @@ th.cur,td.cur{background:var(--accent-soft)}
 .field[hidden]{display:none}
 #karte{height:calc(100vh - 150px);min-height:420px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .leaflet-container{font-family:var(--font-body)}
+body.k-full{overflow:hidden}
+body.k-full #kwrap{position:fixed;inset:0;z-index:15;background:var(--surface);display:flex;flex-direction:column;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+body.k-full #karte{flex:1;height:auto;min-height:0}
+.k-fs{font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .k-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9rem;align-items:center}
 .k-legend label{display:flex;align-items:center;gap:5px;cursor:pointer}
 .k-dj{background:#8a2b2b;color:#fff;border:2px solid #fff;border-radius:50%;font:700 11px/20px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
@@ -205,8 +209,8 @@ th.cur,td.cur{background:var(--accent-soft)}
 <div class="login" id="login" hidden>
   <form class="login-card" id="login-form" novalidate>
     <h1>Revier Forst 3</h1>
-    <p class="muted">Anmeldung für Jagdpächter und Mitjäger</p>
-    <div class="field"><label for="l-mail">E-Mail</label><input id="l-mail" type="email" autocomplete="username" inputmode="email" required></div>
+    <p class="muted">Anmeldung für Jagdpächter, Mitjäger und Gäste</p>
+    <div class="field"><label for="l-mail">E-Mail oder Benutzername</label><input id="l-mail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
     <div class="field"><label for="l-pw">Passwort</label><input id="l-pw" type="password" autocomplete="current-password" required></div>
     <button class="btn btn-primary" type="submit" id="l-btn">Anmelden</button>
     <p class="small" id="l-msg" role="alert"></p>
@@ -431,6 +435,8 @@ async function loadAll(){
   S.karte=res[7].data;S.karteStand=(res[8].data.find(x=>x.id==="stand")||{}).stand||null;
   S.me=S.mitglieder.find(m=>m.user_id===S.uid)||null;
   S.owner=!!(S.me&&S.me.aktiv&&S.me.rolle==="admin");
+  S.gast=!!(S.me&&S.me.aktiv&&S.me.rolle==="gast");
+  if(S.gast){const n=await sb.rpc("karte_namen");if(n.error)throw n.error;S.einrichtungen=(n.data||[]).map(x=>({id:"",name:x.name,qfFid:x.qf_fid}));}
 }
 async function saveRow(col,id,data){
   const row=toDb(data);
@@ -732,6 +738,8 @@ function vEinrichtungen(){
 }
 const K_STYLE={"Kanzel":{c:"#3d5838"},"Kirrung":{c:"#bf5418"},"DJ Stand":{c:"#8a2b2b"},"Jagdgrenze":{c:"#c0392b",line:true,w:3},"Pirschwege":{c:"#2c5aa0",line:true,w:3,dash:"6 6"}};
 let MAP=null,MAPLAYERS={};
+/* Anmeldung mit Benutzername (z. B. „Gast“) statt E-Mail: intern Benutzername@BENUTZER_DOMAIN */
+const BENUTZER_DOMAIN="forst3.invalid";
 /* Ebenen-Sichtbarkeit pro Gerät merken; Drückjagdstände sind standardmäßig ausgeblendet */
 let MAPHIDDEN={"DJ Stand":true};try{const h=localStorage.getItem("f3-khidden");if(h)MAPHIDDEN=JSON.parse(h)||MAPHIDDEN;}catch(e){}
 const K_LABEL={"DJ Stand":"Drückjagdstände","Kanzel":"Kanzeln/Sitze"};
@@ -744,9 +752,9 @@ function vKarte(){
   if(!S.karte.length)return `<div class="bar"><h2>Revierkarte</h2></div><div class="empty"><p>Noch keine Kartendaten. Der Abgleich mit QFieldCloud läuft stündlich über GitHub, sobald er eingerichtet ist.</p></div>`;
   const ung=S.karte.filter(f=>!f.gueltig).length;
   return `<div class="bar"><h2>Revierkarte</h2><span class="small">Stand QField: ${esc(std)}${ung?", "+ung+" Objekte mit ungültiger Lage ausgeblendet":""}</span></div>
-  <div class="k-legend">${ebenen.map(e=>{const st=K_STYLE[e]||{c:"#666"};return `<label><input type="checkbox" data-act="k-toggle" data-ebene="${esc(e)}"${MAPHIDDEN[e]?"":" checked"}>${st.line?`<span class="k-line" style="border-color:${st.c}"></span>`:`<span class="k-dot" style="background:${st.c}"></span>`}${esc(kLabel(e))} (${S.karte.filter(f=>f.ebene===e&&f.gueltig).length})</label>`;}).join("")}
+  <div id="kwrap"><div class="k-legend">${ebenen.map(e=>{const st=K_STYLE[e]||{c:"#666"};return `<label><input type="checkbox" data-act="k-toggle" data-ebene="${esc(e)}"${MAPHIDDEN[e]?"":" checked"}>${st.line?`<span class="k-line" style="border-color:${st.c}"></span>`:`<span class="k-dot" style="background:${st.c}"></span>`}${esc(kLabel(e))} (${S.karte.filter(f=>f.ebene===e&&f.gueltig).length})</label>`;}).join("")}
     <span style="margin-left:auto"></span>${[["dop","Luftbild Bayern"],["topo","Topographische Karte"],["osm","OpenStreetMap"]].map(b=>`<label><input type="radio" name="k-base" value="${b[0]}" data-act="k-base"${b[0]===kBase()?" checked":""}>${b[1]}</label>`).join("")}</div>
-  <div id="karte"></div>`;
+  <div id="karte"></div></div>`;
 }
 function kBase(){let v="dop";try{v=localStorage.getItem("f3-kbase")||"dop";}catch(e){}return ["dop","topo","osm"].includes(v)?v:"dop";}
 function mountMap(){
@@ -776,7 +784,7 @@ function mountMap(){
     const LBL={Stand:"Art",Wichtig:"Wichtig",gesehen:"Gesehen","Schütze":"Schütze",Erlegt:"Erlegt",Zustand:"Zustand","Bestückt":"Bestückt",Angenommen:"Angenommen"};
     const extra=Object.keys(p).filter(k=>!/^(name|Name|fid|fid_1|Nummer)$/.test(k)&&p[k]!==null&&String(p[k]).trim()!=="").map(k=>`<span class="small">${esc(LBL[k]||k)}: ${esc(String(p[k]).trim())}</span>`).join("");
     const titel=isDJ?("Drückjagdstand"+(djNr(f)?" Nr. "+djNr(f):"")):(nm||f.ebene);
-    lyr.bindPopup(`<div class="k-pop"><b>${esc(titel)}</b><span class="small">${esc(kLabel(f.ebene))}${e&&f.name&&norm(f.name)!==norm(e.name)?" · in QField: "+esc(f.name):""}</span>${extra}${e?`<span class="small">${e.zustand?"Zustand: "+esc(e.zustand):""}${eStats(e.name).ges?" · Strecke: "+eStats(e.name).ges:""}</span><button class="btn" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}">Einrichtung öffnen</button>`:""}</div>`);
+    lyr.bindPopup(`<div class="k-pop"><b>${esc(titel)}</b><span class="small">${esc(kLabel(f.ebene))}${e&&!S.gast&&f.name&&norm(f.name)!==norm(e.name)?" · in QField: "+esc(f.name):""}</span>${extra}${e&&!S.gast?`<span class="small">${e.zustand?"Zustand: "+esc(e.zustand):""}${eStats(e.name).ges?" · Strecke: "+eStats(e.name).ges:""}</span><button class="btn" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}">Einrichtung öffnen</button>`:""}</div>`);
     if(isDJ)lyr.bindTooltip(titel+(p.Stand?" · "+String(p.Stand).trim():""),{direction:"top",offset:[0,-12]});
     else if(nm&&!st.line)lyr.bindTooltip(nm,{direction:"top",offset:[0,-6]});
     lyr.addTo(g);
@@ -784,6 +792,10 @@ function mountMap(){
   Object.keys(groups).forEach(k=>{MAPLAYERS[k]=groups[k];if(!MAPHIDDEN[k])groups[k].addTo(MAP);});
   const all=L.featureGroup(Object.values(groups));
   try{MAP.fitBounds(all.getBounds().pad(0.05));}catch(e){MAP.setView([47.87,11.02],13);}
+  const FS=L.Control.extend({onAdd(){const b=L.DomUtil.create("button","btn k-fs");b.type="button";L.DomEvent.disableClickPropagation(b);
+    const lab=()=>{const on=document.body.classList.contains("k-full");b.textContent=on?"Vollbild beenden":"Vollbild";b.setAttribute("aria-pressed",on);};lab();
+    b.onclick=()=>{kVollbild(!document.body.classList.contains("k-full"));lab();};return b;}});
+  new FS({position:"topright"}).addTo(MAP);
   try{const z=localStorage.getItem("f3-karte");if(z){const o=JSON.parse(z);MAP.setView([o.lat,o.lng],o.z);}}catch(e){}
   MAP.on("moveend",()=>{try{localStorage.setItem("f3-karte",JSON.stringify({lat:MAP.getCenter().lat,lng:MAP.getCenter().lng,z:MAP.getZoom()}));}catch(e){}});
   if(GEO&&navigator.geolocation){
@@ -792,6 +804,11 @@ function mountMap(){
     new C({position:"topleft"}).addTo(MAP);
   }
 }
+function kVollbild(on){
+  document.body.classList.toggle("k-full",!!on);
+  if(MAP)setTimeout(()=>{try{MAP.invalidateSize();}catch(e){}},60);
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal&&document.body.classList.contains("k-full")){kVollbild(false);const b=document.querySelector(".k-fs");if(b)b.textContent="Vollbild";}});
 function eBedarfBlock(){
   const l=S.einrichtungen.filter(e=>e.zustand==="reparaturbedürftig"||e.zustand==="gesperrt"||e.zustand==="prüfen");
   if(!l.length)return "";
@@ -805,7 +822,7 @@ function vVerwaltung(){
   <div class="grid2">
     <section class="panel"><div class="panel-head"><h2>Mitglieder</h2>${neu?`<span class="chip signal">${neu} gesperrt</span>`:""}</div>
       <div class="tw"><table><thead><tr><th>Name</th><th class="opt">E-Mail</th><th>Rolle</th><th>Status</th></tr></thead><tbody>
-      ${rows.map(m=>`<tr class="click" tabindex="0" data-act="edit-mitglied" data-id="${esc(m.user_id)}"><td class="wa">${esc(m.name||"")}</td><td class="opt">${esc(m.email||"")}</td><td>${m.rolle==="admin"?"Jagdpächter":"Mitjäger"}</td><td>${m.aktiv?'<span class="chip ok">aktiv</span>':'<span class="chip signal">gesperrt</span>'}</td></tr>`).join("")}
+      ${rows.map(m=>`<tr class="click" tabindex="0" data-act="edit-mitglied" data-id="${esc(m.user_id)}"><td class="wa">${esc(m.name||"")}</td><td class="opt">${esc(m.email||"")}</td><td>${m.rolle==="admin"?"Jagdpächter":m.rolle==="gast"?"Gast (nur Karte)":"Mitjäger"}</td><td>${m.aktiv?'<span class="chip ok">aktiv</span>':'<span class="chip signal">gesperrt</span>'}</td></tr>`).join("")}
       </tbody></table></div>
       <p class="small">Neuen Mitjäger anlegen: im Supabase-Dashboard unter Authentication, Users auf „Add user“ und „Create new user“ tippen, E-Mail und Startpasswort eintragen und „Auto Confirm User“ anhaken. Er erscheint danach hier als gesperrt. Antippen, Namen eintragen und freischalten.</p>
     </section>
@@ -823,7 +840,7 @@ function openMitglied(id){
   const self=id===S.uid;
   const body=`<div class="field full"><label for="mg-name">Name</label><input id="mg-name" type="text" value="${esc(m.name||"")}" autocomplete="off"></div>
     <p class="hint">E-Mail: ${esc(m.email||"")}</p>
-    <div class="field"><label for="mg-rolle">Rolle</label><select id="mg-rolle"${self?" disabled":""}><option value="jaeger"${m.rolle!=="admin"?" selected":""}>Mitjäger</option><option value="admin"${m.rolle==="admin"?" selected":""}>Jagdpächter (Admin)</option></select></div>
+    <div class="field"><label for="mg-rolle">Rolle</label><select id="mg-rolle"${self?" disabled":""}><option value="jaeger"${m.rolle==="jaeger"?" selected":""}>Mitjäger</option><option value="gast"${m.rolle==="gast"?" selected":""}>Gast (nur Karte)</option><option value="admin"${m.rolle==="admin"?" selected":""}>Jagdpächter (Admin)</option></select></div>
     <div class="field check"><input type="checkbox" id="mg-aktiv"${m.aktiv?" checked":""}${self?" disabled":""}><label for="mg-aktiv">Zugang aktiv</label></div>
     ${self?'<p class="hint">Deine eigene Rolle und deinen Zugang kannst du hier nicht ändern.</p>':""}`;
   openModal("Mitglied bearbeiten",body,{onSave:async()=>{
@@ -836,16 +853,17 @@ function openMitglied(id){
 }
 function openKonto(){
   if(!S.session)return;
-  const body=`<p class="hint">Angemeldet als ${esc(S.email)}${S.me&&S.me.name?" ("+esc(S.me.name)+")":""}.</p>
-    <div class="field full"><label for="k-pw">Neues Passwort (mindestens 8 Zeichen)</label><input id="k-pw" type="password" autocomplete="new-password"></div>
+  const body=`<p class="hint">Angemeldet als ${S.gast?"Gast":esc(S.email)+(S.me&&S.me.name?" ("+esc(S.me.name)+")":"")}.</p>
+    ${S.gast?"":`<div class="field full"><label for="k-pw">Neues Passwort (mindestens 8 Zeichen)</label><input id="k-pw" type="password" autocomplete="new-password"></div>`}
     <div class="field full"><button type="button" class="btn" id="k-out">Abmelden</button></div>`;
   openModal("Konto",body,{onSave:async()=>{
+    if(S.gast)return true;
     const pw=$("k-pw").value;if(!pw)return true;
     if(pw.length<8){toast("Das Passwort braucht mindestens 8 Zeichen.");return false;}
     const r=await sb.auth.updateUser({password:pw});if(r.error)throw r.error;
     toast("Passwort geändert.");return true;
   },onDelete:null});
-  $("m-save").textContent="Passwort speichern";
+  $("m-save").textContent=S.gast?"Schließen":"Passwort speichern";
   $("k-out").addEventListener("click",async()=>{closeModal();await sb.auth.signOut();});
 }
 const VIEWS={uebersicht:vUebersicht,strecke:vStrecke,verkauf:vVerkauf,aufgaben:vAufgaben,einrichtungen:vEinrichtungen,karte:vKarte,verwaltung:vVerwaltung};
@@ -853,7 +871,8 @@ const VIEWS={uebersicht:vUebersicht,strecke:vStrecke,verkauf:vVerkauf,aufgaben:v
 /* ---------- Rendern ---------- */
 let jjSig="";
 function renderHeader(){
-  const r=S.revier;$("brand-sub").textContent=(r?[r.name,r.hegegemeinschaft?"Hegegemeinschaft "+r.hegegemeinschaft:""].filter(Boolean).join(", "):"")+(S.owner?"":" (Mitjäger-Zugang)");
+  const r=S.revier;$("brand-sub").textContent=(r?[r.name,r.hegegemeinschaft?"Hegegemeinschaft "+r.hegegemeinschaft:""].filter(Boolean).join(", "):"")+(S.owner?"":S.gast?" (Gastzugang)":" (Mitjäger-Zugang)");
+  $("jj").parentNode.style.display=S.gast?"none":"";
   const years=new Set([jjOf(todayStr())]);
   S.strecke.concat(S.verkauf).forEach(r=>{const j=jjOf(r.datum);if(j!=null)years.add(j);});
   const ys=Array.from(years).sort((a,b)=>b-a);
@@ -864,7 +883,7 @@ function renderHeader(){
   }
   const t=todayStr(),over=S.todos.filter(x=>!x.erledigt&&x.faellig&&x.faellig<=t).length;
   document.querySelectorAll("#tabs button").forEach(b=>{
-    b.hidden=((b.dataset.tab==="verkauf"||b.dataset.tab==="verwaltung")&&!S.owner);
+    b.hidden=S.gast?b.dataset.tab!=="karte":((b.dataset.tab==="verkauf"||b.dataset.tab==="verwaltung")&&!S.owner);
     const on=b.dataset.tab===S.tab;b.setAttribute("aria-selected",on);
     const base={uebersicht:"Übersicht",strecke:"Streckenliste",verkauf:"Verkauf",aufgaben:"To-dos",einrichtungen:"Einrichtungen",karte:"Karte",verwaltung:"Verwaltung"}[b.dataset.tab];
     b.innerHTML=esc(base)+(b.dataset.tab==="aufgaben"&&over?`<span class="cnt" title="fällig oder überfällig">${over}</span>`:"")+(b.dataset.tab==="verwaltung"&&S.mitglieder.some(m=>!m.aktiv)?`<span class="cnt" title="gesperrte Mitglieder">${S.mitglieder.filter(m=>!m.aktiv).length}</span>`:"");
@@ -886,6 +905,7 @@ function render(){
   let sel=null;try{if(fid&&typeof a.selectionStart==="number")sel=[a.selectionStart,a.selectionEnd];}catch(e){}
   renderHeader();
   if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
+  if(S.tab!=="karte")document.body.classList.remove("k-full");
   $("view").innerHTML=VIEWS[S.tab]();
   if(S.tab==="karte")mountMap();
   updateDatalists();
@@ -1061,6 +1081,7 @@ $("view").addEventListener("click",async e=>{
   const el=e.target.closest("[data-act]");if(!el)return;
   const act=el.dataset.act;
   if(act==="toggle-todo")return;
+  if(S.gast&&!/^k-/.test(act))return;
   if(!S.owner){const c=el.dataset.col;if(act==="plan"||act==="edit-revier"||act==="toggle-paid"||act==="edit-mitglied"||act==="backup"||((act==="new"||act==="edit")&&c==="verkauf"))return;}
   if(act==="new")openForm(el.dataset.col,null);
   else if(act==="edit"){const r=findRow(el.dataset.col,el.dataset.id);if(r)openForm(el.dataset.col,r);}
@@ -1123,7 +1144,7 @@ $("m-cancel").addEventListener("click",closeModal);
 $("overlay").addEventListener("click",e=>{if(e.target.id==="overlay")closeModal();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&modal)closeModal();});
 
-function route(){const h=location.hash.replace("#","");S.tab=VIEWS[h]?h:"uebersicht";if((S.tab==="verkauf"||S.tab==="verwaltung")&&!S.owner)S.tab="uebersicht";}
+function route(){const h=location.hash.replace("#","");S.tab=VIEWS[h]?h:"uebersicht";if((S.tab==="verkauf"||S.tab==="verwaltung")&&!S.owner)S.tab="uebersicht";if(S.gast)S.tab="karte";}
 window.addEventListener("hashchange",()=>{if(!S.session||!S.me||!S.me.aktiv)return;route();render();try{window.scrollTo(0,0);}catch(e){}});
 $("konto-btn").addEventListener("click",openKonto);
 
@@ -1134,7 +1155,8 @@ function showLogin(msg){
   $("l-msg").textContent=msg||"";
 }
 function clearData(){
-  Object.assign(S,{owner:false,me:null,mitglieder:[],einrichtungen:[],karte:[],strecke:[],verkauf:[],todos:[],plan:{},revier:null});
+  document.body.classList.remove("k-full");
+  Object.assign(S,{owner:false,gast:false,me:null,mitglieder:[],einrichtungen:[],karte:[],strecke:[],verkauf:[],todos:[],plan:{},revier:null});
   $("view").innerHTML="";
 }
 function showGesperrt(){
@@ -1171,8 +1193,9 @@ $("login-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!sb)return;
   const btn=$("l-btn");btn.disabled=true;$("l-msg").textContent="";
   try{
-    const r=await sb.auth.signInWithPassword({email:$("l-mail").value.trim(),password:$("l-pw").value});
-    if(r.error)$("l-msg").textContent=/invalid login credentials/i.test(r.error.message)?"E-Mail oder Passwort falsch.":"Anmeldung fehlgeschlagen: "+r.error.message;
+    const u=$("l-mail").value.trim();
+    const r=await sb.auth.signInWithPassword({email:u.includes("@")?u:u.toLowerCase()+"@"+BENUTZER_DOMAIN,password:$("l-pw").value});
+    if(r.error)$("l-msg").textContent=/invalid login credentials/i.test(r.error.message)?"Benutzer oder Passwort falsch.":"Anmeldung fehlgeschlagen: "+r.error.message;
     else $("l-pw").value="";
   }catch(err){$("l-msg").textContent=errText(err);}
   btn.disabled=false;
