@@ -177,9 +177,9 @@ IGNORIEREN = {9, 10, 37, 38, 39,   # Dubletten (alte Punkte) zu 26, 25, 42, 24, 
               23, 46}              # Südblick, Neue Kanzel bauen: Zuordnung offen
 
 # QField-Punkte der Kanzel-Ebene, die weder auf der Karte noch als Einrichtung erscheinen
-# (in QField noch vorhanden, im Revier aber abgebaut bzw. alte Doppelpunkte). Stand 07.12.2026.
+# (doppelte bzw. falsche Bezeichnungen; in QField noch vorhanden). Stand 07.12.2026.
 AUSBLENDEN = {9, 10, 37, 38, 39,   # alte Doppelpunkte zu U-Wiese, Kleine Sule, Streberger, Brache, Rohrmoos
-              24, 28, 40, 42}      # Rohrmosskanzel, Brache, Kappenzipfel Baumsitz, Strehberger: abgebaut
+              40}                  # Kappenzipfel Baumsitz
 
 def abgleich_einrichtungen(feats, stand, dry, vorhanden):
     """Kanzel-Ebene mit der Tabelle einrichtungen abgleichen (nur gültige Punkte)."""
