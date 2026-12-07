@@ -95,7 +95,7 @@ def qfc_download(ordner):
     files = client.list_remote_files(pid)
     gp = [f for f in files if f["name"].lower().endswith(".gpkg")]
     log(f"QFieldCloud: {len(files)} Dateien, davon {len(gp)} GeoPackages")
-    client.download_files(pid, ordner, filter_glob="*.gpkg", force_download=True)
+    client.download_project(pid, ordner, filter_glob="*.gpkg", force_download=True)
     try: client.logout()
     except Exception: pass
     return [{"name": f["name"], "updated": f.get("updated_at") or f.get("last_modified") or ""} for f in gp]
