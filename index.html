@@ -176,6 +176,7 @@ th.cur,td.cur{background:var(--accent-soft)}
 .field.full{grid-column:1/-1}
 .field label{font-size:.85rem;font-weight:600;color:var(--muted)}
 .field input,.field select,.field textarea{padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);width:100%;min-width:0}
+.field input[hidden]{display:none}
 .field textarea{resize:vertical}
 .field.check{grid-template-columns:auto 1fr;align-items:center;gap:8px}
 .field.check input{width:20px;height:20px;accent-color:var(--accent)}
@@ -303,7 +304,7 @@ function grenzen(s,v){
 }
 const GEO=true;
 const ETYP=["","Kanzel","Offener Hochsitz","Ansitzleiter","Drückjagdbock","Kirrung","Salzlecke","Fütterung","Suhle","Wildacker","Sonstiges"];
-const EZUST=["gut","prüfen","reparaturbedürftig","gesperrt","abgebaut"];
+const EZUST=["gut","prüfen","reparaturbedürftig","zu bauen","gesperrt","abgebaut"];
 const NICHT_GEF="Nachsuche erfolglos";
 const ARTEN=["Erlegt","Fallwild Verkehr","Fallwild sonstiges",NICHT_GEF];
 const VERWERTUNG=["offen","Verkauf","Eigenverbrauch","Erleger übernimmt","Entsorgt"];
@@ -810,7 +811,7 @@ function kVollbild(on){
 }
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal&&document.body.classList.contains("k-full")){kVollbild(false);const b=document.querySelector(".k-fs");if(b)b.textContent="Vollbild";}});
 function eBedarfBlock(){
-  const l=S.einrichtungen.filter(e=>e.zustand==="reparaturbedürftig"||e.zustand==="gesperrt"||e.zustand==="prüfen");
+  const l=S.einrichtungen.filter(e=>e.zustand==="reparaturbedürftig"||e.zustand==="gesperrt"||e.zustand==="prüfen"||e.zustand==="zu bauen");
   if(!l.length)return "";
   return `<section class="panel"><div class="panel-head"><h2>Einrichtungen mit Handlungsbedarf</h2><a class="btn" href="#einrichtungen">Alle Einrichtungen</a></div>
     <div class="tw"><table><tbody>${l.map(e=>`<tr class="click" tabindex="0" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}"><td class="wa">${esc(e.name)}</td><td>${esc(e.typ||"")}</td><td>${zChip(e.zustand)}</td></tr>`).join("")}</tbody></table></div></section>`;
@@ -949,6 +950,33 @@ function openModal(title,body,opts){
 }
 function closeModal(){$("overlay").hidden=true;modal=null;clearTimeout(delTimer);if(lastFocus&&lastFocus.focus&&document.body.contains(lastFocus))lastFocus.focus();}
 
+/* Auswahlliste mit „Andere (selbst eingeben)“: das Textfeld f-<k> bleibt Träger des Werts */
+function comboize(k,groups,ph){
+  const inp=$("f-"+k);if(!inp)return null;
+  inp.removeAttribute("list");
+  const sel=document.createElement("select");sel.id="f-"+k+"-sel";
+  inp.before(sel);
+  const lab=inp.closest(".field").querySelector("label");if(lab)lab.setAttribute("for",sel.id);
+  const fill=()=>{
+    const gs=groups().filter(g=>g.opts.length),cur=inp.value.trim(),all=[].concat(...gs.map(g=>g.opts));
+    sel.innerHTML=`<option value="">${esc(ph)}</option>`+gs.map(g=>{const o=g.opts.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");return gs.length>1&&g.label?`<optgroup label="${esc(g.label)}">${o}</optgroup>`:o;}).join("")+`<option value="__andere">Andere (selbst eingeben)</option>`;
+    const hit=all.find(x=>norm(x)===norm(cur));
+    if(!cur){sel.value="";inp.hidden=true;}
+    else if(hit){sel.value=hit;inp.value=hit;inp.hidden=true;}
+    else{sel.value="__andere";inp.hidden=false;}
+  };
+  sel.addEventListener("change",()=>{
+    if(sel.value==="__andere"){inp.hidden=false;inp.value="";inp.focus();}
+    else{inp.hidden=true;inp.value=sel.value;}
+    inp.dispatchEvent(new Event("input"));
+  });
+  fill();return fill;
+}
+function ortGruppen(){
+  const ein=uniq(S.einrichtungen.map(e=>e.name).filter(Boolean)).sort((a,b)=>a.localeCompare(b,"de"));
+  const weitere=uniq(S.strecke.map(r=>r.ort).concat(S.todos.map(r=>r.ort)).filter(o=>o&&String(o).trim()&&!S.einrichtungen.some(e=>norm(e.name)===norm(o)))).sort((a,b)=>a.localeCompare(b,"de"));
+  return [{label:"Einrichtungen",opts:ein},{label:"Weitere Orte",opts:weitere}];
+}
 function openForm(col,row,preset){
   const spec=SPEC[col],v=row?strip(row):Object.assign(defaults(col),preset||{});
   let body=spec.map(f=>fieldHTML(f,v[f.k])).join("");
@@ -981,6 +1009,7 @@ function openForm(col,row,preset){
     },
     onDelete:row&&col!=="revier"?async()=>{await deleteRow(col,row.id);}:null
   });
+  if((col==="strecke"||col==="todos")&&$("f-ort"))comboize("ort",ortGruppen,"bitte wählen");
   if((col==="strecke"||col==="todos")&&$("f-ort")){
     const w=document.createElement("div");w.className="field full check";w.id="f-neue-e-wrap";w.hidden=true;
     w.innerHTML='<input type="checkbox" id="f-neue-e"><label for="f-neue-e" id="f-neue-e-l"></label>';
@@ -1009,9 +1038,9 @@ function openForm(col,row,preset){
   if(col==="strecke"){
     const jaUpd=()=>{const pi=$("f-jagdart").value==="Pirsch";$("f-ort").closest(".field").hidden=pi;$("f-pirsch").closest(".field").hidden=!pi;$("f-ort").dispatchEvent(new Event("input"));};
     $("f-jagdart").addEventListener("change",jaUpd);jaUpd();
-    setKlassen(v.wildart);
-    setKlassen($("f-wildart").value);
-    $("f-wildart").addEventListener("change",e=>setKlassen(e.target.value));
+    const kl=()=>KLASSEN[$("f-wildart").value]||KLASSEN_STD;
+    const fillK=comboize("klasse",()=>[{label:"",opts:kl()}],"bitte wählen");
+    $("f-wildart").addEventListener("change",()=>{const c=$("f-klasse").value.trim();if(c&&!kl().some(x=>norm(x)===norm(c)))$("f-klasse").value="";if(fillK)fillK();});
   }
   if(col==="verkauf"){
     const g=$("f-gewicht"),p=$("f-preisKg"),b=$("f-betrag");
