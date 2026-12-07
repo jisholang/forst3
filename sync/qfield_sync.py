@@ -169,7 +169,7 @@ def main():
     log("Fertig.")
 
 ZUSTAND_MAP = {"gut": "gut", "neu": "gut", "repariert": "gut", "mäßig": "prüfen", "maessig": "prüfen",
-               "zu bauen": "prüfen", "defekt": "reparaturbedürftig", "kaputt": "reparaturbedürftig"}
+               "zu bauen": "zu bauen", "defekt": "reparaturbedürftig", "kaputt": "reparaturbedürftig"}
 
 # QField-Punkte der Kanzel-Ebene, die nicht als Einrichtung übernommen werden
 # (alte Doppelpunkte aus früherem Import bzw. noch nicht zugeordnet). Auf der Karte bleiben sie sichtbar.
