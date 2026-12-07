@@ -103,7 +103,7 @@ def qfc_download(ordner):
 # ---------- Supabase (REST mit Service Key) ----------
 def sb(method, path, body=None, prefer=None):
     base = os.environ["SUPABASE_URL"].strip().rstrip("/") + "/rest/v1/"
-    key = os.environ["SUPABASE_SERVICE_KEY"].strip()
+    key = "".join(os.environ["SUPABASE_SERVICE_KEY"].split())  # Leerzeichen/Zeilenumbrüche aus dem Einfügen entfernen
     req = urllib.request.Request(base + path, method=method, data=json.dumps(body).encode() if body is not None else None)
     req.add_header("apikey", key)
     # Alte service_role-Schlüssel sind JWTs und gehören zusätzlich in den Authorization-Header;
@@ -123,6 +123,12 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="nichts schreiben, nur ausgeben")
     a = ap.parse_args()
 
+    if not a.local:
+        k = os.environ.get("SUPABASE_SERVICE_KEY", "")
+        ks = "".join(k.split())
+        log(f"Prüfung Schlüssel: Länge {len(ks)}, Leerzeichen entfernt {len(k) - len(ks)}, "
+            f"Format {'sb_secret' if ks.startswith('sb_secret_') else 'JWT' if ks.startswith('eyJ') else 'unbekannt'}, "
+            f"nur ASCII {ks.isascii()}")
     tmp = a.local or tempfile.mkdtemp()
     quelle = []
     if not a.local: quelle = qfc_download(tmp)
