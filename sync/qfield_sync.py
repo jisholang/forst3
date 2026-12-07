@@ -102,8 +102,8 @@ def qfc_download(ordner):
 
 # ---------- Supabase (REST mit Service Key) ----------
 def sb(method, path, body=None, prefer=None):
-    base = os.environ["SUPABASE_URL"].rstrip("/") + "/rest/v1/"
-    key = os.environ["SUPABASE_SERVICE_KEY"]
+    base = os.environ["SUPABASE_URL"].strip().rstrip("/") + "/rest/v1/"
+    key = os.environ["SUPABASE_SERVICE_KEY"].strip()
     req = urllib.request.Request(base + path, method=method, data=json.dumps(body).encode() if body is not None else None)
     req.add_header("apikey", key)
     # Alte service_role-Schlüssel sind JWTs und gehören zusätzlich in den Authorization-Header;
