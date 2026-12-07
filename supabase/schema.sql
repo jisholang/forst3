@@ -248,3 +248,36 @@ create policy "karte_meta lesen" on public.karte_meta     for select using (publ
 
 -- Abgleich-Programm (GitHub) arbeitet mit dem service_role-Schlüssel
 grant select, insert, update, delete on all tables in schema public to service_role;
+
+-- ---------- Gastzugang (nur Karte) ----------
+-- Rolle 'gast': sieht nur die Revierkarte (Kartenobjekte und Namen der Einrichtungen), sonst nichts.
+do $$ declare c text; begin
+  for c in select conname from pg_constraint where conrelid = 'public.mitglieder'::regclass and contype = 'c' and pg_get_constraintdef(oid) ilike '%rolle%' loop
+    execute format('alter table public.mitglieder drop constraint %I', c);
+  end loop;
+end $$;
+alter table public.mitglieder add constraint mitglieder_rolle_check check (rolle in ('admin', 'jaeger', 'gast'));
+
+create or replace function public.ist_mitglied() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.mitglieder where user_id = auth.uid() and aktiv and rolle <> 'gast');
+$$;
+
+create or replace function public.ist_kartenleser() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.mitglieder where user_id = auth.uid() and aktiv);
+$$;
+grant execute on function public.ist_kartenleser() to authenticated;
+
+drop policy if exists "karte lesen" on public.karte_features;
+drop policy if exists "karte_meta lesen" on public.karte_meta;
+create policy "karte lesen"      on public.karte_features for select using (public.ist_kartenleser());
+create policy "karte_meta lesen" on public.karte_meta     for select using (public.ist_kartenleser());
+
+-- Nur Namen der Einrichtungen zu den QField-Punkten, für die Kartenbeschriftung
+create or replace function public.karte_namen() returns table (qf_fid integer, name text)
+language sql stable security definer set search_path = public as $$
+  select e.qf_fid, e.name from public.einrichtungen e where e.qf_fid is not null and public.ist_kartenleser();
+$$;
+revoke execute on function public.karte_namen() from public, anon;
+grant execute on function public.karte_namen() to authenticated;
