@@ -1,0 +1,3 @@
+qfieldcloud-sdk==0.18.0
+shapely>=2.0
+pyproj>=3.6

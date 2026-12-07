@@ -1,0 +1,12 @@
+{
+  "name": "Revier Forst 3",
+  "short_name": "Forst 3",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#eceee7",
+  "theme_color": "#3d5838",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"},
+    {"src": "icon-180.png", "sizes": "180x180", "type": "image/png"}
+  ]
+}
