@@ -628,7 +628,7 @@ function behoerdeBlock(){
   const rows=[["Jagdbehörde",b.behoerde],["Ansprechpartnerin",b.ansprech],["Telefon",b.telefon],["E-Mail",b.email],["Aktenzeichen",b.az],["Lfd. Nr. Revierliste",b.nr],["Pächter seit",fmtDate(b.pachtSeit)]].filter(x=>x[1]);
   return `<section class="panel"><div class="panel-head"><h2>Behörde</h2><button class="btn" data-act="edit-behoerde">Bearbeiten</button></div>
     ${rows.length?`<dl class="dl">${rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${x[0]==="Telefon"?`<a href="tel:${esc(String(x[1]).replace(/[^\d+]/g,""))}">${esc(x[1])}</a>`:x[0]==="E-Mail"?`<a href="mailto:${esc(x[1])}">${esc(x[1])}</a>`:esc(x[1])}</dd>`).join("")}</dl>`:`<p class="muted">Noch keine Behördendaten eingetragen.</p>`}
-    <p class="small">Nur für dich als Jagdpächter sichtbar.</p>
+    <p class="small">Nur für Admins sichtbar.</p>
   </section>`;
 }
 function vorgabenBlock(){
