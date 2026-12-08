@@ -281,3 +281,32 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.karte_namen() from public, anon;
 grant execute on function public.karte_namen() to authenticated;
+
+-- ---------- Behörde getrennt (nur Jagdpächter) und Revier-Informationen ----------
+create table if not exists public.behoerde (
+  id         text primary key default 'stammdaten',
+  behoerde   text,
+  ansprech   text,
+  telefon    text,
+  email      text,
+  az         text,
+  nr         text,
+  pacht_seit date,
+  geaendert  timestamptz not null default now()
+);
+alter table public.behoerde enable row level security;
+revoke all on public.behoerde from anon;
+grant select, insert, update, delete on public.behoerde to authenticated;
+grant select, insert, update, delete on public.behoerde to service_role;
+drop policy if exists "behoerde admin" on public.behoerde;
+create policy "behoerde admin" on public.behoerde for all using (public.ist_admin()) with check (public.ist_admin());
+
+-- Freitext für alle Mitglieder (Notrufnummern, Nachsuche, Wildbretabgabe, Reviernachbarn)
+alter table public.revier add column if not exists infos text;
+
+-- Behördendaten aus der Tabelle revier übernehmen und dort leeren
+insert into public.behoerde (id, behoerde, ansprech, telefon, email, az, nr, pacht_seit)
+  select id, behoerde, ansprech, telefon, email, az, nr, pacht_seit from public.revier
+  on conflict (id) do nothing;
+update public.revier set behoerde = null, ansprech = null, telefon = null, email = null, az = null, nr = null, pacht_seit = null
+  where exists (select 1 from public.behoerde b where b.id = revier.id);
