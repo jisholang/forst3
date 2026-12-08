@@ -8,8 +8,8 @@
 <meta name="apple-mobile-web-app-title" content="Forst 3">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="apple-touch-icon" href="logo.png">
 <title>Revier Forst 3</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,6 +69,8 @@ header{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1
 .head-in{max-width:1120px;margin:0 auto;padding:12px 16px 0;display:grid;gap:10px}
 .head-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;justify-content:space-between}
 .brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.brand-logo{width:46px;height:46px;border-radius:50%;align-self:center;flex:none;background:#fff}
+.login-logo{width:132px;height:132px;border-radius:50%;justify-self:center;background:#fff}
 .brand h1{font-size:1.9rem;line-height:1}
 .brand span{color:var(--muted);font-size:.95rem}
 .head-ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -213,6 +215,7 @@ body.k-full #karte{flex:1;height:auto;min-height:0}
 <body class="logged-out">
 <div class="login" id="login" hidden>
   <form class="login-card" id="login-form" novalidate>
+    <img class="login-logo" src="logo.png" alt="Logo Forst 3 Wessobrunn">
     <h1>Revier Forst 3</h1>
     <p class="muted">Anmeldung für Jagdpächter, Mitjäger und Gäste</p>
     <div class="field"><label for="l-mail">E-Mail oder Benutzername</label><input id="l-mail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
@@ -225,7 +228,7 @@ body.k-full #karte{flex:1;height:auto;min-height:0}
 <header>
   <div class="head-in">
     <div class="head-row">
-      <div class="brand"><h1>Revier Forst 3</h1><span id="brand-sub"></span></div>
+      <div class="brand"><img class="brand-logo" src="logo.png" alt=""><h1>Revier Forst 3</h1><span id="brand-sub"></span></div>
       <div class="head-ctl">
         <div class="jj"><label for="jj">Jagdjahr</label><select id="jj"></select></div>
         <div class="status" id="status" data-s="load" role="status"><i></i><span>Lade Daten</span></div>
@@ -536,7 +539,7 @@ function vUebersicht(){
       ${lastS.length?`<div class="tw"><table><tbody>${lastS.map(r=>`<tr class="click" tabindex="0" data-act="edit" data-col="strecke" data-id="${esc(r.id)}"><td class="num">${fmtDate(r.datum)}</td><td><span class="wa">${esc(r.wildart)}</span>${r.klasse?`<div class="small">${esc(r.klasse)}</div>`:""}</td><td class="num">${stk(r)>1?stk(r)+" Stk":""}</td><td>${artWarn(r)?`<span class="chip signal">${esc(r.art)}</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Noch keine Einträge.</p>`}
     </section>
   </div>
-  <div class="grid2">${revierBlock()}${eBedarfBlock()}${behoerdeBlock()}${vorgabenBlock()}</div>`;
+  <div class="grid2">${revierBlock()}${eBedarfBlock()}${behoerdeBlock()}${S.owner?vorgabenBlock():""}</div>`;
 }
 
 function anrechenbar(r){
