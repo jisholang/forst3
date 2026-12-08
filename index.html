@@ -56,6 +56,19 @@ body.logged-out header,body.logged-out main{display:none}
 .login-card h1{font-size:2.1rem}
 .login-card p{margin:0}
 .btn-small{padding:5px 10px;font-size:.9rem}
+.btn-notfall{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#c62828;border:2px solid #c62828;color:#fff;font-family:var(--font-display);font-size:1.6rem;letter-spacing:.04em;padding:14px 16px;border-radius:10px;margin:0 0 14px;cursor:pointer;font-weight:700}
+.btn-notfall:hover{filter:brightness(1.08)}
+.btn-notfall small{font-family:var(--font-body);font-size:.85rem;font-weight:600;letter-spacing:0;opacity:.9}
+.nf{display:grid;gap:12px}
+.nf-call{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+.nf-call a{display:block;text-align:center;text-decoration:none;font-weight:700;border-radius:10px;padding:16px 8px;font-size:1.35rem}
+.nf-112{background:#c62828;color:#fff}
+.nf-110{background:#1f4e8c;color:#fff}
+.nf-pos{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.nf-pos .big{font-size:1.45rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.nf-act{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nf-act a,.nf-act button{text-align:center;text-decoration:none}
+.nf ol{margin:4px 0 0 18px;padding:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.45}
 h1,h2,h3{font-family:var(--font-display);font-weight:600;letter-spacing:.01em;text-wrap:balance;margin:0}
 h2{font-size:1.35rem}
@@ -526,7 +539,8 @@ function vUebersicht(){
   const nextT=openT.slice().sort((a,b)=>(a.faellig||"9999").localeCompare(b.faellig||"9999")||PRIO.indexOf(a.prio)-PRIO.indexOf(b.prio)).slice(0,6);
   const lastS=S.strecke.slice().sort((a,b)=>sortKey(b).localeCompare(sortKey(a))).slice(0,5);
 
-  return `${tiles}
+  return `<button type="button" class="btn-notfall" data-act="notfall">NOTFALL <small>112 · Standort · senden</small></button>
+  ${tiles}
   <div class="grid2">
     <section class="panel"><div class="panel-head"><h2>Strecke nach Wildart</h2><button class="btn btn-primary" data-act="new" data-col="strecke">Strecke erfassen</button></div>${wildTab}</section>
     ${planBlock()}
@@ -630,6 +644,73 @@ function behoerdeBlock(){
     ${rows.length?`<dl class="dl">${rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${x[0]==="Telefon"?`<a href="tel:${esc(String(x[1]).replace(/[^\d+]/g,""))}">${esc(x[1])}</a>`:x[0]==="E-Mail"?`<a href="mailto:${esc(x[1])}">${esc(x[1])}</a>`:esc(x[1])}</dd>`).join("")}</dl>`:`<p class="muted">Noch keine Behördendaten eingetragen.</p>`}
     <p class="small">Nur für Admins sichtbar.</p>
   </section>`;
+}
+/* ---------- Notfall ---------- */
+function gms(v,pos,neg){const a=Math.abs(v),g=Math.floor(a),mf=(a-g)*60,m=Math.floor(mf),sec=(mf-m)*60;return `${g}° ${m}′ ${sec.toFixed(1).replace(".",",")}″ ${v>=0?pos:neg}`;}
+function distM(a,b,c,d){const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R;}
+function naechsterPunkt(lat,lon){
+  let best=null;
+  (S.karte||[]).forEach(f=>{
+    if(!f.gueltig||f.lat==null||f.lon==null||(f.ebene!=="Kanzel"&&f.ebene!=="Kirrung"&&f.ebene!=="DJ Stand"))return;
+    const fid=f.qf_fid!=null?f.qf_fid:f.qfFid;
+    const e=f.ebene==="Kanzel"?S.einrichtungen.find(x=>x.qfFid!=null&&String(x.qfFid)===String(fid)):null;
+    const nm=f.ebene==="DJ Stand"?("Drückjagdstand"+(djNr(f)?" Nr. "+djNr(f):"")):(e?e.name:f.name);
+    if(!nm)return;
+    const dd=distM(lat,lon,f.lat,f.lon);
+    if(!best||dd<best.d)best={n:nm,d:dd};
+  });
+  return best;
+}
+function openNotfall(){
+  const body=`<div class="nf">
+    <div class="nf-call"><a class="nf-112" href="tel:112">112 anrufen<br><small>Rettung und Feuerwehr</small></a><a class="nf-110" href="tel:110">110<br><small>Polizei</small></a></div>
+    <div class="nf-pos" id="nf-pos"><span class="small">Standort wird ermittelt …</span></div>
+    <div class="nf-act">
+      <button type="button" class="btn btn-primary" id="nf-send" disabled>Standort senden</button>
+      <a class="btn" id="nf-w3w" href="https://what3words.com/" target="_blank" rel="noopener">what3words öffnen</a>
+      <button type="button" class="btn" id="nf-copy" disabled>Koordinaten kopieren</button>
+      <button type="button" class="btn" id="nf-neu">Standort neu ermitteln</button>
+    </div>
+    <p class="small">In what3words auf das Standort-Symbol tippen, dann erscheinen die drei Wörter für deinen Platz.</p>
+    <div><b>Das sagst du der Leitstelle:</b>
+      <ol><li><b>Wo</b> ist es passiert? Koordinaten von oben vorlesen, dazu nächster Hochsitz oder Weg.</li>
+      <li><b>Was</b> ist passiert? Zum Beispiel Schussverletzung, Sturz vom Hochsitz, Wildunfall.</li>
+      <li><b>Wie viele</b> Verletzte?</li>
+      <li><b>Welche</b> Verletzungen?</li>
+      <li><b>Warten</b> auf Rückfragen. Nicht selbst auflegen.</li></ol></div>
+    <p class="small">Danach die Rettungskräfte einweisen lassen, zum Beispiel an der nächsten Straße oder Forststraße.</p>
+  </div>`;
+  openModal("Notfall",body,{onSave:async()=>true,onDelete:null});
+  $("m-save").textContent="Schließen";
+  let pos=null;
+  const txt=()=>{if(!pos)return "";const la=pos.lat.toFixed(5),lo=pos.lon.toFixed(5),np=naechsterPunkt(pos.lat,pos.lon);
+    return `NOTFALL im Revier Forst 3${S.me&&S.me.name&&!S.gast?" ("+S.me.name+")":""}. Mein Standort: ${la}, ${lo} (Genauigkeit ca. ${Math.round(pos.acc)} m)${np&&np.d<1500?", nahe "+np.n+" ("+Math.round(np.d)+" m)":""}. Karte: https://maps.google.com/?q=${la},${lo}`;};
+  const show=()=>{
+    const np=naechsterPunkt(pos.lat,pos.lon);
+    $("nf-pos").innerHTML=`<span class="small">Dein Standort (Breite, Länge)</span>
+      <div class="big">${pos.lat.toFixed(5).replace(".",",")}  ${pos.lon.toFixed(5).replace(".",",")}</div>
+      <div class="small">${esc(gms(pos.lat,"N","S"))} · ${esc(gms(pos.lon,"O","W"))} · Genauigkeit ca. ${Math.round(pos.acc)} m</div>
+      ${np&&np.d<1500?`<div class="small">Nächster Punkt im Revier: <b>${esc(np.n)}</b>, ca. ${Math.round(np.d)} m</div>`:""}`;
+    $("nf-send").disabled=false;$("nf-copy").disabled=false;
+  };
+  const orten=()=>{
+    if(!navigator.geolocation){$("nf-pos").innerHTML='<span class="small">Dieses Gerät liefert keinen Standort.</span>';return;}
+    $("nf-pos").innerHTML='<span class="small">Standort wird ermittelt …</span>';
+    navigator.geolocation.getCurrentPosition(p=>{pos={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};if($("nf-pos"))show();},
+      err=>{if($("nf-pos"))$("nf-pos").innerHTML=`<span class="small">Standort nicht verfügbar${err&&err.code===1?": Ortung für den Browser in den Einstellungen erlauben (Datenschutz, Ortungsdienste, Safari-Websites).":"."} Trotzdem 112 anrufen und Lage beschreiben.</span>`;},
+      {enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  };
+  $("nf-neu").addEventListener("click",orten);
+  $("nf-send").addEventListener("click",async()=>{
+    const t=txt();if(!t)return;
+    if(navigator.share){try{await navigator.share({title:"Notfall Revier Forst 3",text:t});return;}catch(e){if(e&&e.name==="AbortError")return;}}
+    location.href="sms:?&body="+encodeURIComponent(t);
+  });
+  $("nf-copy").addEventListener("click",async()=>{
+    if(!pos)return;const t=pos.lat.toFixed(5)+", "+pos.lon.toFixed(5);
+    try{await navigator.clipboard.writeText(t);toast("Koordinaten kopiert.");}catch(e){toast(t);}
+  });
+  orten();
 }
 function vorgabenBlock(){
   return `<section class="panel"><h2>Vorgaben Streckenliste</h2>
@@ -791,7 +872,7 @@ function vKarte(){
   const std=S.karteStand?new Date(S.karteStand).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"";
   if(!S.karte.length)return `<div class="bar"><h2>Revierkarte</h2></div><div class="empty"><p>Noch keine Kartendaten. Der Abgleich mit QFieldCloud läuft stündlich über GitHub, sobald er eingerichtet ist.</p></div>`;
   const ung=S.karte.filter(f=>!f.gueltig).length;
-  return `<div class="bar"><h2>Revierkarte</h2><span class="small">Stand QField: ${esc(std)}${ung?", "+ung+" Objekte mit ungültiger Lage ausgeblendet":""}</span></div>
+  return `${S.gast?`<button type="button" class="btn-notfall" data-act="notfall">NOTFALL <small>112 · Standort · senden</small></button>`:""}<div class="bar"><h2>Revierkarte</h2><span class="small">Stand QField: ${esc(std)}${ung?", "+ung+" Objekte mit ungültiger Lage ausgeblendet":""}</span></div>
   <div id="kwrap"><div class="k-legend">${ebenen.map(e=>{const st=K_STYLE[e]||{c:"#666"};return `<label><input type="checkbox" data-act="k-toggle" data-ebene="${esc(e)}"${MAPHIDDEN[e]?"":" checked"}>${st.line?`<span class="k-line" style="border-color:${st.c}"></span>`:`<span class="k-dot" style="background:${st.c}"></span>`}${esc(kLabel(e))} (${S.karte.filter(f=>f.ebene===e&&f.gueltig).length})</label>`;}).join("")}
     <span style="margin-left:auto"></span>${[["dop","Luftbild Bayern"],["topo","Topographische Karte"],["osm","OpenStreetMap"]].map(b=>`<label><input type="radio" name="k-base" value="${b[0]}" data-act="k-base"${b[0]===kBase()?" checked":""}>${b[1]}</label>`).join("")}</div>
   <div id="karte"></div></div>`;
@@ -1149,11 +1230,12 @@ $("view").addEventListener("click",async e=>{
   const el=e.target.closest("[data-act]");if(!el)return;
   const act=el.dataset.act;
   if(act==="toggle-todo")return;
-  if(S.gast&&!/^k-/.test(act))return;
+  if(S.gast&&!/^k-/.test(act)&&act!=="notfall")return;
   if(!S.owner){const c=el.dataset.col;if(act==="plan"||act==="edit-revier"||act==="edit-behoerde"||act==="toggle-paid"||act==="edit-mitglied"||act==="backup"||((act==="new"||act==="edit")&&c==="verkauf"))return;}
   if(act==="new")openForm(el.dataset.col,null);
   else if(act==="edit"){const r=findRow(el.dataset.col,el.dataset.id);if(r)openForm(el.dataset.col,r);}
   else if(act==="plan")openPlan();
+  else if(act==="notfall")openNotfall();
   else if(act==="edit-revier")openForm("revier",S.revier||{id:"stammdaten"});
   else if(act==="edit-behoerde")openForm("behoerde",S.behoerde||{id:"stammdaten"});
   else if(act==="tfilter"){S.tFilter=el.dataset.v;render();}
