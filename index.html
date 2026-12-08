@@ -157,6 +157,10 @@ button.chip{border:0;cursor:pointer}
 .dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:.95rem}
 .dl dt{color:var(--muted);font-weight:600}
 .dl dd{margin:0;overflow-wrap:anywhere}
+.infos{font-size:.95rem;line-height:1.45;overflow-wrap:anywhere}
+.infos h3{font-size:1rem;margin:14px 0 3px}
+.infos h3:first-child{margin-top:4px}
+.infos p{margin:0 0 8px}
 .rules{margin:0;padding-left:1.1em;display:grid;gap:4px;font-size:.95rem}
 th.cur,td.cur{background:var(--accent-soft)}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:22px 16px;display:grid;gap:10px;justify-items:start}
@@ -355,16 +359,19 @@ const SPEC={
   ],
   revier:[
     {k:"name",l:"Revier",t:"text",full:true},
-    {k:"nr",l:"Lfd. Nr. Revierliste",t:"text"},
     {k:"geo",l:"Geogr. Zugehörigkeit",t:"text"},
     {k:"hegegemeinschaft",l:"Hegegemeinschaft",t:"text"},
     {k:"flaeche",l:"Fläche",t:"text"},
-    {k:"pachtSeit",l:"Pächter seit",t:"date"},
+    {k:"infos",l:"Revier-Informationen (Überschriften mit Doppelpunkt am Zeilenende, Leerzeile trennt Absätze)",t:"textarea",rows:16,full:true}
+  ],
+  behoerde:[
     {k:"behoerde",l:"Jagdbehörde",t:"text"},
     {k:"ansprech",l:"Ansprechpartnerin",t:"text"},
     {k:"telefon",l:"Telefon",t:"text"},
     {k:"email",l:"E-Mail",t:"text"},
-    {k:"az",l:"Aktenzeichen",t:"text"}
+    {k:"az",l:"Aktenzeichen",t:"text"},
+    {k:"nr",l:"Lfd. Nr. Revierliste",t:"text"},
+    {k:"pachtSeit",l:"Pächter seit",t:"date"}
   ],
   todos:[
     {k:"titel",l:"Aufgabe",t:"text",req:true,full:true},
@@ -423,7 +430,7 @@ function toDb(o){const r={};Object.keys(o).forEach(k=>{const c=K2DB[k]||k;let v=
 function fromDb(o){const r={};Object.keys(o).forEach(k=>{r[DB2K[k]||k]=o[k];});return r;}
 
 async function loadAll(){
-  const t=["strecke","verkauf","todos","abschussplan","revier","mitglieder","einrichtungen","karte_features","karte_meta"];
+  const t=["strecke","verkauf","todos","abschussplan","revier","mitglieder","einrichtungen","karte_features","karte_meta","behoerde"];
   const res=await Promise.all(t.map(n=>sb.from(n).select("*")));
   const bad=res.find(r=>r.error);if(bad)throw bad.error;
   S.strecke=res[0].data.map(fromDb);
@@ -434,6 +441,7 @@ async function loadAll(){
   S.mitglieder=res[5].data;
   S.einrichtungen=res[6].data.map(fromDb);
   S.karte=res[7].data;S.karteStand=(res[8].data.find(x=>x.id==="stand")||{}).stand||null;
+  S.behoerde=res[9].data.map(fromDb).find(r=>r.id==="stammdaten")||null;
   S.me=S.mitglieder.find(m=>m.user_id===S.uid)||null;
   S.owner=!!(S.me&&S.me.aktiv&&S.me.rolle==="admin");
   S.gast=!!(S.me&&S.me.aktiv&&S.me.rolle==="gast");
@@ -442,7 +450,7 @@ async function loadAll(){
 async function saveRow(col,id,data){
   const row=toDb(data);
   let q;
-  if(col==="revier")q=sb.from("revier").upsert(Object.assign(row,{id:id||"stammdaten"})).select("id");
+  if(col==="revier"||col==="behoerde")q=sb.from(col).upsert(Object.assign(row,{id:id||"stammdaten"})).select("id");
   else if(id)q=sb.from(col).update(row).eq("id",id).select("id");
   else q=sb.from(col).insert(row).select("id");
   const r=await q;
@@ -528,7 +536,7 @@ function vUebersicht(){
       ${lastS.length?`<div class="tw"><table><tbody>${lastS.map(r=>`<tr class="click" tabindex="0" data-act="edit" data-col="strecke" data-id="${esc(r.id)}"><td class="num">${fmtDate(r.datum)}</td><td><span class="wa">${esc(r.wildart)}</span>${r.klasse?`<div class="small">${esc(r.klasse)}</div>`:""}</td><td class="num">${stk(r)>1?stk(r)+" Stk":""}</td><td>${artWarn(r)?`<span class="chip signal">${esc(r.art)}</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Noch keine Einträge.</p>`}
     </section>
   </div>
-  <div class="grid2">${eBedarfBlock()}${revierBlock()}${vorgabenBlock()}</div>`;
+  <div class="grid2">${revierBlock()}${eBedarfBlock()}${behoerdeBlock()}${vorgabenBlock()}</div>`;
 }
 
 function anrechenbar(r){
@@ -585,11 +593,39 @@ function planBlock(){
   </section>`;
 }
 
+/* Freitext mit Überschriften („Text:“ allein in einer Zeile), Links und anklickbaren Telefonnummern */
+function linkify(t){
+  return String(t).split(/(https?:\/\/[^\s]+)/).map((part,i)=>{
+    if(i%2){const u=part.replace(/[.,;)]+$/,""),rest=part.slice(u.length);return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/,"").replace(/\/$/,""))}</a>${esc(rest)}`;}
+    return esc(part).replace(/(^|[^\w.#])(\+?\d[\d\-\/]*\d)(?![\w.])/g,(m,pre,num)=>num.replace(/\D/g,"").length>=3?`${pre}<a href="tel:${num.replace(/[^\d+]/g,"")}">${num}</a>`:m);
+  }).join("");
+}
+function infoHTML(t){
+  let out="",para=[];
+  const flush=()=>{if(para.length)out+=`<p>${para.join("<br>")}</p>`;para=[];};
+  String(t||"").replace(/\r/g,"").split("\n").forEach(l=>{
+    const x=l.trim();
+    if(!x){flush();return;}
+    if(/:$/.test(x)&&x.length<60){flush();out+=`<h3>${esc(x.slice(0,-1))}</h3>`;return;}
+    para.push(linkify(x));
+  });
+  flush();return out;
+}
 function revierBlock(){
   const r=S.revier||{};
-  const rows=[["Revier",r.name],["Lfd. Nr. Revierliste",r.nr],["Geogr. Zugehörigkeit",r.geo],["Hegegemeinschaft",r.hegegemeinschaft],["Fläche",r.flaeche],["Pächter seit",fmtDate(r.pachtSeit)],["Jagdbehörde",r.behoerde],["Ansprechpartnerin",r.ansprech],["Telefon",r.telefon],["E-Mail",r.email],["Aktenzeichen",r.az]].filter(x=>x[1]);
-  return `<section class="panel"><div class="panel-head"><h2>Revier und Behörde</h2>${S.owner?`<button class="btn" data-act="edit-revier">Bearbeiten</button>`:""}</div>
-    ${rows.length?`<dl class="dl">${rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl>`:`<p class="muted">Noch keine Revierdaten eingetragen.</p>`}
+  const rows=[["Revier",r.name],["Geogr. Zugehörigkeit",r.geo],["Hegegemeinschaft",r.hegegemeinschaft],["Fläche",r.flaeche]].filter(x=>x[1]);
+  return `<section class="panel"><div class="panel-head"><h2>Revier-Informationen</h2>${S.owner?`<button class="btn" data-act="edit-revier">Bearbeiten</button>`:""}</div>
+    ${rows.length?`<dl class="dl">${rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl>`:""}
+    ${r.infos?`<div class="infos">${infoHTML(r.infos)}</div>`:(rows.length?"":`<p class="muted">Noch keine Revier-Informationen eingetragen.</p>`)}
+  </section>`;
+}
+function behoerdeBlock(){
+  if(!S.owner)return "";
+  const b=S.behoerde||{};
+  const rows=[["Jagdbehörde",b.behoerde],["Ansprechpartnerin",b.ansprech],["Telefon",b.telefon],["E-Mail",b.email],["Aktenzeichen",b.az],["Lfd. Nr. Revierliste",b.nr],["Pächter seit",fmtDate(b.pachtSeit)]].filter(x=>x[1]);
+  return `<section class="panel"><div class="panel-head"><h2>Behörde</h2><button class="btn" data-act="edit-behoerde">Bearbeiten</button></div>
+    ${rows.length?`<dl class="dl">${rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${x[0]==="Telefon"?`<a href="tel:${esc(String(x[1]).replace(/[^\d+]/g,""))}">${esc(x[1])}</a>`:x[0]==="E-Mail"?`<a href="mailto:${esc(x[1])}">${esc(x[1])}</a>`:esc(x[1])}</dd>`).join("")}</dl>`:`<p class="muted">Noch keine Behördendaten eingetragen.</p>`}
+    <p class="small">Nur für dich als Jagdpächter sichtbar.</p>
   </section>`;
 }
 function vorgabenBlock(){
@@ -920,7 +956,7 @@ function fieldHTML(f,val){
   if(f.t==="checkbox")return `<div class="${cls} check"><input type="checkbox" id="${id}"${val?" checked":""}><label for="${id}">${esc(f.l)}</label></div>`;
   const lab=`<label for="${id}">${esc(f.l)}${f.req?' <span class="req">*</span>':""}</label>`;
   let inp;
-  if(f.t==="textarea")inp=`<textarea id="${id}" rows="3">${esc(val)}</textarea>`;
+  if(f.t==="textarea")inp=`<textarea id="${id}" rows="${f.rows||3}">${esc(val)}</textarea>`;
   else if(f.t==="select")inp=`<select id="${id}">${f.opts.map(o=>`<option value="${esc(o)}"${o===val?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
   else if(f.t==="strecke"){
     const opts=S.strecke.slice().sort((a,b)=>sortKey(b).localeCompare(sortKey(a))).slice(0,300);
@@ -936,7 +972,7 @@ function defaults(col){
   if(col==="verkauf")return {datum:t,zahlungsart:"Bar",bezahlt:false};
   return {kategorie:"Sonstiges",prio:"normal",erledigt:false};
 }
-const TITLES={einrichtungen:["Einrichtung anlegen","Einrichtung bearbeiten"],revier:["Revierdaten","Revierdaten bearbeiten"],strecke:["Strecke erfassen","Strecke bearbeiten"],verkauf:["Verkauf erfassen","Verkauf bearbeiten"],todos:["Aufgabe anlegen","Aufgabe bearbeiten"]};
+const TITLES={einrichtungen:["Einrichtung anlegen","Einrichtung bearbeiten"],revier:["Revier-Informationen","Revier-Informationen bearbeiten"],behoerde:["Behörde","Behörde bearbeiten"],strecke:["Strecke erfassen","Strecke bearbeiten"],verkauf:["Verkauf erfassen","Verkauf bearbeiten"],todos:["Aufgabe anlegen","Aufgabe bearbeiten"]};
 
 function openModal(title,body,opts){
   lastFocus=document.activeElement;
@@ -994,7 +1030,7 @@ function openForm(col,row,preset){
       spec.forEach(f=>{const el=$("f-"+f.k);if(f.t==="checkbox")o[f.k]=el.checked;else if(f.t==="number")o[f.k]=el.value===""?null:Number(el.value);else o[f.k]=el.value.trim();});
       if(col==="strecke"){if(o.jagdart==="Pirsch")o.ort="";else o.pirsch="";}
       const now=new Date().toISOString();
-      if(col!=="revier")o.erstellt=(row&&row.erstellt)||now;
+      if(col!=="revier"&&col!=="behoerde")o.erstellt=(row&&row.erstellt)||now;
       o.geaendert=now;
       if(col==="strecke")o.erfasstVon=(row&&row.erfasstVon)||S.uid||null;
       if(col==="strecke"&&!o.anzahl)o.anzahl=1;
@@ -1007,7 +1043,7 @@ function openForm(col,row,preset){
       }
       return true;
     },
-    onDelete:row&&col!=="revier"?async()=>{await deleteRow(col,row.id);}:null
+    onDelete:row&&col!=="revier"&&col!=="behoerde"?async()=>{await deleteRow(col,row.id);}:null
   });
   if((col==="strecke"||col==="todos")&&$("f-ort"))comboize("ort",ortGruppen,"bitte wählen");
   if((col==="strecke"||col==="todos")&&$("f-ort")){
@@ -1087,7 +1123,7 @@ function exportFile(name,data){
   }catch(e){toast("Export nicht möglich.");}
 }
 function exportBackup(){
-  const d={exportiert:new Date().toISOString(),strecke:S.strecke,verkauf:S.verkauf,todos:S.todos,einrichtungen:S.einrichtungen,abschussplan:Object.keys(S.plan).map(k=>S.plan[k]),revier:S.revier,mitglieder:S.mitglieder};
+  const d={exportiert:new Date().toISOString(),strecke:S.strecke,verkauf:S.verkauf,todos:S.todos,einrichtungen:S.einrichtungen,abschussplan:Object.keys(S.plan).map(k=>S.plan[k]),revier:S.revier,behoerde:S.behoerde,mitglieder:S.mitglieder};
   exportFile("Forst3_Sicherung_"+todayStr()+".json",JSON.stringify(d,null,2));
 }
 function exportStrecke(){
@@ -1111,11 +1147,12 @@ $("view").addEventListener("click",async e=>{
   const act=el.dataset.act;
   if(act==="toggle-todo")return;
   if(S.gast&&!/^k-/.test(act))return;
-  if(!S.owner){const c=el.dataset.col;if(act==="plan"||act==="edit-revier"||act==="toggle-paid"||act==="edit-mitglied"||act==="backup"||((act==="new"||act==="edit")&&c==="verkauf"))return;}
+  if(!S.owner){const c=el.dataset.col;if(act==="plan"||act==="edit-revier"||act==="edit-behoerde"||act==="toggle-paid"||act==="edit-mitglied"||act==="backup"||((act==="new"||act==="edit")&&c==="verkauf"))return;}
   if(act==="new")openForm(el.dataset.col,null);
   else if(act==="edit"){const r=findRow(el.dataset.col,el.dataset.id);if(r)openForm(el.dataset.col,r);}
   else if(act==="plan")openPlan();
   else if(act==="edit-revier")openForm("revier",S.revier||{id:"stammdaten"});
+  else if(act==="edit-behoerde")openForm("behoerde",S.behoerde||{id:"stammdaten"});
   else if(act==="tfilter"){S.tFilter=el.dataset.v;render();}
   else if(act==="export-strecke")exportStrecke();
   else if(act==="export-verkauf")exportVerkauf();
@@ -1185,7 +1222,7 @@ function showLogin(msg){
 }
 function clearData(){
   document.body.classList.remove("k-full");
-  Object.assign(S,{owner:false,gast:false,me:null,mitglieder:[],einrichtungen:[],karte:[],strecke:[],verkauf:[],todos:[],plan:{},revier:null});
+  Object.assign(S,{owner:false,gast:false,me:null,mitglieder:[],einrichtungen:[],karte:[],strecke:[],verkauf:[],todos:[],plan:{},revier:null,behoerde:null});
   $("view").innerHTML="";
 }
 function showGesperrt(){
