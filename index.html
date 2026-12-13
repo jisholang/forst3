@@ -1054,7 +1054,7 @@ function fieldHTML(f,val){
 function defaults(col){
   const t=todayStr();
   if(col==="einrichtungen")return {typ:"",zustand:"gut"};
-  if(col==="strecke"){const last=S.strecke.slice().sort((a,b)=>cmpStrecke(b,a))[0];return {datum:t,anzahl:1,art:"Erlegt",verwertung:"offen",jagdart:"Ansitz",erleger:(S.me&&S.me.name)||(last?last.erleger:"")};}
+  if(col==="strecke")return {datum:t,anzahl:1,art:"Erlegt",verwertung:"offen",jagdart:"Ansitz",erleger:""};
   if(col==="verkauf")return {datum:t,zahlungsart:"Bar",bezahlt:false};
   return {kategorie:"Sonstiges",prio:"normal",erledigt:false};
 }
