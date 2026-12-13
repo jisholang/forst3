@@ -412,6 +412,8 @@ const stk=r=>r.art===NICHT_GEF?0:(Number(r.anzahl)||1);
 const isFall=r=>String(r.art||"").indexOf("Fallwild")===0;
 const artWarn=r=>isFall(r)||r.art===NICHT_GEF;
 const sortKey=r=>(r.datum||"")+" "+(r.uhrzeit||"");
+/* eine Reihenfolge für Liste, Nummerierung und Export: Datum, Uhrzeit, Erfassungszeitpunkt, ID */
+const cmpStrecke=(a,b)=>sortKey(a).localeCompare(sortKey(b))||String(a.erstellt||"").localeCompare(String(b.erstellt||""))||String(a.id||"").localeCompare(String(b.id||""));
 function todayStr(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function jjOf(s){if(!s)return null;const p=s.split("-").map(Number);return p[1]>=4?p[0]:p[0]-1;}
 function jjLabel(y){return y+"/"+String((y+1)%100).padStart(2,"0");}
@@ -495,7 +497,7 @@ const verkaufSel=()=>S.verkauf.filter(inJJ);
 function lfdNr(){
   const by={};S.strecke.forEach(r=>{if(!stk(r))return;const j=jjOf(r.datum);(by[j]=by[j]||[]).push(r);});
   const m={};
-  Object.keys(by).forEach(j=>{by[j].sort((a,b)=>sortKey(a).localeCompare(sortKey(b))||String(a.erstellt||"").localeCompare(String(b.erstellt||""))).forEach((r,i)=>{m[r.id]=i+1;});});
+  Object.keys(by).forEach(j=>{by[j].sort(cmpStrecke).forEach((r,i)=>{m[r.id]=i+1;});});
   return m;
 }
 function streckeLabel(r){
@@ -537,7 +539,7 @@ function vUebersicht(){
   </table></div>`:`<p class="muted">Noch keine Strecke im ${esc(jjTxt)}.</p>`;
 
   const nextT=openT.slice().sort((a,b)=>(a.faellig||"9999").localeCompare(b.faellig||"9999")||PRIO.indexOf(a.prio)-PRIO.indexOf(b.prio)).slice(0,6);
-  const lastS=S.strecke.slice().sort((a,b)=>sortKey(b).localeCompare(sortKey(a))).slice(0,5);
+  const lastS=S.strecke.slice().sort((a,b)=>cmpStrecke(b,a)).slice(0,5);
 
   return `<button type="button" class="btn-notfall" data-act="notfall">NOTFALL <small>112 · Standort · senden</small></button>
   ${tiles}
@@ -733,7 +735,7 @@ function vStrecke(){
   const wildOpts=uniq(rows.map(r=>r.wildart));
   if(S.sWild)rows=rows.filter(r=>r.wildart===S.sWild);
   if(S.sQuery){const q=S.sQuery.toLowerCase();rows=rows.filter(r=>[r.wildart,r.klasse,r.ort,r.pirsch,r.jagdart,r.erleger,r.bemerkung,r.wus,r.art,r.verwertung].join(" ").toLowerCase().indexOf(q)>=0);}
-  rows.sort((a,b)=>sortKey(b).localeCompare(sortKey(a)));
+  rows.sort((a,b)=>cmpStrecke(b,a));
   const bar=`<div class="bar"><h2>Streckenliste ${S.jj==="alle"?"(alle Jagdjahre)":jjLabel(S.jj)}</h2>
     <input type="search" id="s-q" class="grow" placeholder="Suchen: Ort, Erleger, Bemerkung" value="${esc(S.sQuery)}" aria-label="Streckenliste durchsuchen">
     <select id="s-w" aria-label="Wildart filtern"><option value="">Alle Wildarten</option>${wildOpts.map(w=>`<option${w===S.sWild?" selected":""}>${esc(w)}</option>`).join("")}</select>
@@ -1043,7 +1045,7 @@ function fieldHTML(f,val){
   if(f.t==="textarea")inp=`<textarea id="${id}" rows="${f.rows||3}">${esc(val)}</textarea>`;
   else if(f.t==="select")inp=`<select id="${id}">${f.opts.map(o=>`<option value="${esc(o)}"${o===val?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
   else if(f.t==="strecke"){
-    const opts=S.strecke.slice().sort((a,b)=>sortKey(b).localeCompare(sortKey(a))).slice(0,300);
+    const opts=S.strecke.slice().sort((a,b)=>cmpStrecke(b,a)).slice(0,300);
     inp=`<select id="${id}"><option value="">keine Verknüpfung</option>${opts.map(r=>`<option value="${esc(r.id)}"${r.id===val?" selected":""}>${esc(streckeLabel(r))}</option>`).join("")}</select>`;
   }
   else inp=`<input id="${id}" type="${f.t}"${f.list?` list="${f.list}"`:""}${f.step!=null?` step="${f.step}"`:""}${f.min!=null?` min="${f.min}"`:""}${f.t==="number"?' inputmode="decimal"':""}${f.req?" required":""} value="${esc(val==null?"":val)}" autocomplete="off">`;
@@ -1052,7 +1054,7 @@ function fieldHTML(f,val){
 function defaults(col){
   const t=todayStr();
   if(col==="einrichtungen")return {typ:"",zustand:"gut"};
-  if(col==="strecke"){const last=S.strecke.slice().sort((a,b)=>sortKey(b).localeCompare(sortKey(a)))[0];return {datum:t,anzahl:1,art:"Erlegt",verwertung:"offen",jagdart:"Ansitz",erleger:(S.me&&S.me.name)||(last?last.erleger:"")};}
+  if(col==="strecke"){const last=S.strecke.slice().sort((a,b)=>cmpStrecke(b,a))[0];return {datum:t,anzahl:1,art:"Erlegt",verwertung:"offen",jagdart:"Ansitz",erleger:(S.me&&S.me.name)||(last?last.erleger:"")};}
   if(col==="verkauf")return {datum:t,zahlungsart:"Bar",bezahlt:false};
   return {kategorie:"Sonstiges",prio:"normal",erledigt:false};
 }
@@ -1211,7 +1213,7 @@ function exportBackup(){
   exportFile("Forst3_Sicherung_"+todayStr()+".json",JSON.stringify(d,null,2));
 }
 function exportStrecke(){
-  const nr=lfdNr(),rows=streckeSel().sort((a,b)=>sortKey(a).localeCompare(sortKey(b)));
+  const nr=lfdNr(),rows=streckeSel().sort(cmpStrecke);
   const data=csv([["Jagdjahr","Lfd. Nr.","Datum","Uhrzeit","Wildart","Klasse","Stück","Gewicht kg","Jagdart","Ort","Pirsch","Erleger","Art","Verwertung","Wildursprungsschein","Bemerkung"]]
     .concat(rows.map(r=>[jjLabel(jjOf(r.datum)),nr[r.id],fmtDate(r.datum),r.uhrzeit,r.wildart,r.klasse,stk(r),dec(r.gewicht),r.jagdart||"Ansitz",r.ort,r.pirsch,r.erleger,r.art,r.verwertung,r.wus,r.bemerkung])));
   exportFile("Streckenliste_Forst3_"+(S.jj==="alle"?"alle":jjLabel(S.jj).replace("/","-"))+".csv",data);
