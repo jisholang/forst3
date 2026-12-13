@@ -746,19 +746,20 @@ function vStrecke(){
   if(!S.strecke.length)return bar+empty("Noch keine Strecke erfasst.","Ersten Eintrag erfassen","strecke");
   if(!rows.length)return bar+`<div class="empty"><p>Keine Einträge für diese Auswahl.</p></div>`;
   return bar+`<p class="small">Laut Landratsamt: jedes Stück in eigener Zeile, Fallwild mit Ursache in der Bemerkung, Kitze vor dem 01.09. nicht anrechenbar.</p><div class="tw"><table>
-    <thead><tr><th>Nr.</th><th>Datum</th><th>Wildart / Klasse</th><th class="num">Stk</th><th class="num">kg</th><th class="opt">Ort</th><th class="opt">Erleger</th><th>Art</th><th class="opt">Verwertung</th></tr></thead>
+    <thead><tr><th>Nr.</th><th>Datum</th><th>Wildart / Klasse</th><th class="num">Stk</th><th class="num">kg</th><th>Erleger</th><th>Ort</th><th>Jagdart</th><th>Art</th><th class="opt">Verwertung</th></tr></thead>
     <tbody>${rows.map(r=>`<tr class="click" tabindex="0" data-act="edit" data-col="strecke" data-id="${esc(r.id)}">
       <td class="nr">${nr[r.id]||""}</td>
       <td class="num">${fmtDate(r.datum)}${r.uhrzeit?`<div class="small">${esc(r.uhrzeit)}</div>`:""}</td>
       <td><span class="wa">${esc(r.wildart)}</span>${r.klasse?`<div class="small">${esc(r.klasse)}</div>`:""}</td>
       <td class="num">${stk(r)}</td>
       <td class="num">${r.gewicht!=null&&r.gewicht!==""?nf1.format(r.gewicht):""}</td>
-      <td class="opt">${r.jagdart==="Pirsch"?`<span class="chip plain">Pirsch</span> ${esc(r.pirsch||"")}`:r.jagdart==="Drückjagd"?`<span class="chip plain">Drückjagd</span> ${esc(r.ort||"")}`:esc(r.ort)}</td>
-      <td class="opt">${esc(r.erleger)}</td>
+      <td>${r.erleger?esc(r.erleger):`<span class="small">offen</span>`}</td>
+      <td>${r.jagdart==="Pirsch"?esc(r.pirsch||r.ort||""):esc(r.ort||"")}</td>
+      <td>${esc(r.jagdart||"")}</td>
       <td>${artWarn(r)?`<span class="chip signal">${esc(r.art)}</span>`:`<span class="chip">${esc(r.art||"Erlegt")}</span>`}</td>
       <td class="opt">${r.verwertung&&r.verwertung!=="offen"?esc(r.verwertung):`<span class="small">offen</span>`}</td>
     </tr>`).join("")}</tbody>
-    <tfoot><tr><td></td><td colspan="2">${rows.length} Einträge</td><td class="num">${sum(rows,stk)}</td><td class="num">${nf1.format(sum(rows,r=>r.gewicht))}</td><td class="opt"></td><td class="opt"></td><td></td><td class="opt"></td></tr></tfoot>
+    <tfoot><tr><td></td><td colspan="2">${rows.length} Einträge</td><td class="num">${sum(rows,stk)}</td><td class="num">${nf1.format(sum(rows,r=>r.gewicht))}</td><td></td><td></td><td></td><td></td><td class="opt"></td></tr></tfoot>
   </table></div>`;
 }
 
