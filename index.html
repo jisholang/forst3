@@ -412,6 +412,8 @@ const stk=r=>r.art===NICHT_GEF?0:(Number(r.anzahl)||1);
 const isFall=r=>String(r.art||"").indexOf("Fallwild")===0;
 const artWarn=r=>isFall(r)||r.art===NICHT_GEF;
 const sortKey=r=>(r.datum||"")+" "+(r.uhrzeit||"");
+/* Auswahlliste Erleger in der Streckenliste */
+const SCHUETZEN=["Jisho Lang","Niels Ondraschek","Lisa Bitter","Lisa Kirchbichler","Johannes Buhl","Philipp Bettenhausen","Christoph Mandel","Gast"];
 /* eine Reihenfolge für Liste, Nummerierung und Export: Datum, Uhrzeit, Erfassungszeitpunkt, ID */
 const cmpStrecke=(a,b)=>sortKey(a).localeCompare(sortKey(b))||String(a.erstellt||"").localeCompare(String(b.erstellt||""))||String(a.id||"").localeCompare(String(b.id||""));
 function todayStr(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -1162,6 +1164,7 @@ function openForm(col,row,preset){
     $("f-jagdart").addEventListener("change",jaUpd);jaUpd();
     const kl=()=>KLASSEN[$("f-wildart").value]||KLASSEN_STD;
     const fillK=comboize("klasse",()=>[{label:"",opts:kl()}],"bitte wählen");
+    comboize("erleger",()=>[{label:"",opts:SCHUETZEN}],"bitte wählen");
     $("f-wildart").addEventListener("change",()=>{const c=$("f-klasse").value.trim();if(c&&!kl().some(x=>norm(x)===norm(c)))$("f-klasse").value="";if(fillK)fillK();});
   }
   if(col==="verkauf"){
