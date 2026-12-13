@@ -1357,6 +1357,28 @@ $("login-form").addEventListener("submit",async e=>{
   }catch(err){$("l-msg").textContent=errText(err);}
   btn.disabled=false;
 });
+/* ---------- Automatische Aktualisierung ----------
+   Bei jeder Änderung an dieser Datei APP_BUILD erhöhen. Die App holt regelmäßig die aktuelle Datei vom Server
+   (am Zwischenspeicher vorbei) und lädt sich neu, sobald dort ein anderer Stand liegt. Nie während ein Formular offen ist. */
+const APP_BUILD="2026-12-13.2";
+let updLauft=false;
+async function pruefeUpdate(){
+  if(updLauft||modal||document.visibilityState!=="visible")return;
+  updLauft=true;
+  try{
+    const r=await fetch("./index.html?u="+Date.now(),{cache:"no-store"});
+    if(!r.ok)return;
+    const m=(await r.text()).match(/const APP_BUILD="([^"]+)"/);
+    if(!m||m[1]===APP_BUILD)return;
+    const key="f3-upd-"+m[1];
+    try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch(e){}
+    location.replace(location.pathname+"?v="+encodeURIComponent(m[1])+location.hash);
+  }catch(e){}
+  finally{updLauft=false;}
+}
+setTimeout(pruefeUpdate,2000);
+setInterval(pruefeUpdate,5*60*1000);
+document.addEventListener("visibilitychange",pruefeUpdate);
 async function init(){
   if(!sb){showLogin("Die App ist noch nicht eingerichtet: In config.js fehlen die Supabase-Zugangsdaten.");$("l-btn").disabled=true;return;}
   sb.auth.onAuthStateChange((ev,session)=>{handleSession(session);});
