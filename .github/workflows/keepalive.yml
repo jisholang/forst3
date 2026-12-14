@@ -28,12 +28,15 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}'
 
+      # Läuft auch, wenn die Datenbankanfrage oben fehlschlägt, damit GitHub die
+      # geplanten Abläufe nie wegen 60 Tagen ohne Aktivität abschaltet.
       - name: Repository aktiv halten (Anfang jedes Monats)
+        if: always()
         run: |
-          if [ "$(date +%d)" -le 4 ]; then
+          if [ "$(date +%d)" -le 4 ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             date -u +%Y-%m-%dT%H:%MZ > .github/letzter-ping.txt
             git config user.name "keepalive"
             git config user.email "keepalive@users.noreply.github.com"
             git add .github/letzter-ping.txt
-            git commit -m "Keepalive" && git push || true
+            git commit -m "Keepalive" && git push
           fi
