@@ -310,3 +310,47 @@ insert into public.behoerde (id, behoerde, ansprech, telefon, email, az, nr, pac
   on conflict (id) do nothing;
 update public.revier set behoerde = null, ansprech = null, telefon = null, email = null, az = null, nr = null, pacht_seit = null
   where exists (select 1 from public.behoerde b where b.id = revier.id);
+
+-- ---------- Wetter, Nutzungsart der Einrichtungen, Ansitz-Dokumentation ----------
+alter table public.strecke
+  add column if not exists w_temp numeric,
+  add column if not exists w_wind numeric,
+  add column if not exists w_windrichtung text,
+  add column if not exists w_wolken integer,
+  add column if not exists w_niederschlag numeric,
+  add column if not exists w_mond text;
+
+alter table public.einrichtungen add column if not exists nutzung text[] not null default '{}';
+
+create table if not exists public.ansitze (
+  id             text primary key default gen_random_uuid()::text,
+  datum          date not null,
+  beginn         text,
+  ende           text,
+  jaeger         text,
+  stand          text,
+  standort       text,
+  anblick        jsonb not null default '[]'::jsonb,
+  notiz          text,
+  w_temp         numeric,
+  w_wind         numeric,
+  w_windrichtung text,
+  w_wolken       integer,
+  w_niederschlag numeric,
+  w_mond         text,
+  erfasst_von    uuid default auth.uid(),
+  erstellt       timestamptz not null default now(),
+  geaendert      timestamptz not null default now()
+);
+alter table public.ansitze enable row level security;
+revoke all on public.ansitze from anon;
+grant select, insert, update, delete on public.ansitze to authenticated;
+grant select, insert, update, delete on public.ansitze to service_role;
+drop policy if exists "ansitze lesen" on public.ansitze;
+drop policy if exists "ansitze anlegen" on public.ansitze;
+drop policy if exists "ansitze aendern" on public.ansitze;
+drop policy if exists "ansitze loeschen" on public.ansitze;
+create policy "ansitze lesen"    on public.ansitze for select using (public.ist_mitglied());
+create policy "ansitze anlegen"  on public.ansitze for insert with check (public.ist_mitglied());
+create policy "ansitze aendern"  on public.ansitze for update using (public.ist_mitglied()) with check (public.ist_mitglied());
+create policy "ansitze loeschen" on public.ansitze for delete using (public.ist_mitglied());
