@@ -353,7 +353,8 @@ const WETTER_SPEC=[
   {k:"wWindrichtung",l:"Windrichtung (aus)",t:"select",opts:WINDRICHTUNG,wetter:true},
   {k:"wWolken",l:"Bewölkung (%)",t:"number",min:0,step:1,wetter:true},
   {k:"wNiederschlag",l:"Niederschlag (mm/h)",t:"number",min:0,step:0.1,wetter:true},
-  {k:"wMond",l:"Mond",t:"select",opts:MONDPHASEN,wetter:true}
+  {k:"wMond",l:"Mond",t:"select",opts:MONDPHASEN,wetter:true},
+  {k:"wQuelle",l:"Wetterquelle",t:"text",full:true,wetter:true}
 ];
 const SPEC={
   strecke:[
@@ -475,7 +476,7 @@ function errText(e){
 }
 
 /* Feldnamen App <-> Datenbank */
-const K2DB={qfFid:"qf_fid",qfName:"qf_name",qfFehlt:"qf_fehlt",preisKg:"preis_kg",streckeId:"strecke_id",erledigtAm:"erledigt_am",erfasstVon:"erfasst_von",pachtSeit:"pacht_seit",gutachtenJahr:"gutachten_jahr",uebertragQuelle:"uebertrag_quelle",wTemp:"w_temp",wWind:"w_wind",wWindrichtung:"w_windrichtung",wWolken:"w_wolken",wNiederschlag:"w_niederschlag",wMond:"w_mond"};
+const K2DB={qfFid:"qf_fid",qfName:"qf_name",qfFehlt:"qf_fehlt",preisKg:"preis_kg",streckeId:"strecke_id",erledigtAm:"erledigt_am",erfasstVon:"erfasst_von",pachtSeit:"pacht_seit",gutachtenJahr:"gutachten_jahr",uebertragQuelle:"uebertrag_quelle",wTemp:"w_temp",wWind:"w_wind",wWindrichtung:"w_windrichtung",wWolken:"w_wolken",wNiederschlag:"w_niederschlag",wMond:"w_mond",wQuelle:"w_quelle"};
 const DB2K={};Object.keys(K2DB).forEach(k=>{DB2K[K2DB[k]]=k;});
 const NULL_IF_EMPTY=new Set(["kontrolle","datum","faellig","erledigt_am","pacht_seit","strecke_id","erfasst_von"]);
 function toDb(o){const r={};Object.keys(o).forEach(k=>{const c=K2DB[k]||k;let v=o[k];if(v===""&&NULL_IF_EMPTY.has(c))v=null;r[c]=v;});return r;}
@@ -1165,16 +1166,37 @@ function mondphase(datum,zeit){
 function himmel(g){return WINDRICHTUNG[1+Math.round(((g%360)+360)%360/45)%8];}
 function koordVon(...txt){for(const t of txt){const m=String(t||"").match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);if(m){const a=Number(m[1].replace(",",".")),b=Number(m[2].replace(",","."));if(Math.abs(a)<=90&&Math.abs(b)<=180)return [a,b];}}return [47.87,11.02];}
 async function holeWetter(datum,zeit,lat,lon){
+  try{return await holeDWD(datum,zeit,lat,lon);}catch(e){}
+  return await holeOpenMeteo(datum,zeit,lat,lon);
+}
+/* DWD-Daten (Messstationen, für die Zukunft DWD-Vorhersage MOSMIX) über den freien Dienst Bright Sky */
+async function holeDWD(datum,zeit,lat,lon){
+  const heute=todayStr();
+  let std=zeit?Number(zeit.slice(0,2))+(Number(zeit.slice(3,5))>=30?1:0):(datum===heute?new Date().getHours():12);
+  std=Math.min(23,std);const hh=String(std).padStart(2,"0");
+  const u="https://api.brightsky.dev/weather?lat="+lat.toFixed(4)+"&lon="+lon.toFixed(4)+"&date="+datum+"T"+hh+":00&last_date="+datum+"T"+hh+":30&tz=Europe%2FBerlin&units=dwd";
+  const r=await fetch(u);if(!r.ok)throw new Error("http "+r.status);
+  const j=await r.json(),w=(j.weather||[])[0];
+  if(!w||w.temperature==null)throw new Error("keine daten");
+  const src=(j.sources||[]).find(x=>x.id===w.source_id)||{};
+  const art=src.observation_type==="forecast"?"Vorhersage":src.observation_type==="synop"||src.observation_type==="current"?"aktuelle Messung":"Messung";
+  const name=src.station_name?String(src.station_name).replace(/\b([A-ZÄÖÜ])([A-ZÄÖÜ.]+)/g,(m,a,b)=>a+b.toLowerCase()):"";
+  return {wTemp:Math.round(w.temperature*10)/10,wWind:w.wind_speed!=null?Math.round(w.wind_speed):"",wWindrichtung:w.wind_direction!=null?himmel(w.wind_direction):"",
+    wWolken:w.cloud_cover!=null?Math.round(w.cloud_cover):"",wNiederschlag:w.precipitation!=null?Math.round(w.precipitation*10)/10:"",
+    wQuelle:"DWD "+art+(name?", Station "+name:"")+(src.distance!=null?" ("+Math.round(src.distance/1000)+" km)":"")};
+}
+/* Ersatz, falls Bright Sky nicht erreichbar ist: DWD-Wettermodell ICON über Open-Meteo */
+async function holeOpenMeteo(datum,zeit,lat,lon){
   const heute=todayStr(),alt=days(datum,heute);
   if(alt<-14)throw new Error("zukunft");
-  const base=alt>80?"https://archive-api.open-meteo.com/v1/archive":"https://api.open-meteo.com/v1/forecast";
+  const base=alt>80?"https://archive-api.open-meteo.com/v1/archive":"https://api.open-meteo.com/v1/dwd-icon";
   const u=base+"?latitude="+lat.toFixed(4)+"&longitude="+lon.toFixed(4)+"&hourly=temperature_2m,precipitation,cloud_cover,wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=Europe%2FBerlin&start_date="+datum+"&end_date="+datum;
   const r=await fetch(u);if(!r.ok)throw new Error("http "+r.status);
   const j=await r.json(),h=j.hourly||{};
   const std=zeit?Number(zeit.slice(0,2))+(Number(zeit.slice(3,5))>=30?1:0):(datum===heute?new Date().getHours():12);
   const i=(h.time||[]).findIndex(x=>Number(x.slice(11,13))===Math.min(23,std));
   if(i<0||h.temperature_2m[i]==null)throw new Error("keine daten");
-  return {wTemp:Math.round(h.temperature_2m[i]*10)/10,wWind:Math.round(h.wind_speed_10m[i]),wWindrichtung:himmel(h.wind_direction_10m[i]),wWolken:Math.round(h.cloud_cover[i]),wNiederschlag:Math.round((h.precipitation[i]||0)*10)/10};
+  return {wTemp:Math.round(h.temperature_2m[i]*10)/10,wWind:Math.round(h.wind_speed_10m[i]),wWindrichtung:himmel(h.wind_direction_10m[i]),wWolken:Math.round(h.cloud_cover[i]),wNiederschlag:Math.round((h.precipitation[i]||0)*10)/10,wQuelle:alt>80?"Open-Meteo Archiv":"DWD-Modell ICON (Open-Meteo)"};
 }
 function wetterKurz(r){
   const t=[];
@@ -1191,10 +1213,11 @@ function wetterVerdrahten(neu,kDatum,kZeit,kOrt,kStandort){
   const leer=felder.every(el=>el.value==="");
   let vonHand=!neu&&!leer;
   const box=document.createElement("div");box.className="field full";
-  box.innerHTML='<span class="lab">Wetter</span><div class="wetter-bar"><button type="button" class="btn btn-small" id="w-hol">Wetter vom Wetterdienst holen</button><span class="small" id="w-info">Werte werden für Datum, Uhrzeit und Stand geholt und lassen sich von Hand korrigieren.</span></div>';
+  box.innerHTML='<span class="lab">Wetter</span><div class="wetter-bar"><button type="button" class="btn btn-small" id="w-hol">Wetter vom DWD holen</button><span class="small" id="w-info">Werte werden für Datum, Uhrzeit und Stand geholt und lassen sich von Hand korrigieren.</span></div>';
   felder[0].closest(".field").before(box);
-  felder.forEach(el=>el.addEventListener("input",()=>{vonHand=true;}));
-  felder.forEach(el=>el.addEventListener("change",()=>{vonHand=true;}));
+  const qEl=$("f-wQuelle");if(qEl)qEl.readOnly=true;
+  const markiere=()=>{vonHand=true;if(qEl&&qEl.value&&!/von Hand korrigiert/.test(qEl.value))qEl.value+=", von Hand korrigiert";else if(qEl&&!qEl.value)qEl.value="von Hand eingetragen";};
+  felder.filter(el=>el!==qEl).forEach(el=>{el.addEventListener("input",markiere);el.addEventListener("change",markiere);});
   const info=t=>{const i=$("w-info");if(i)i.textContent=t;};
   const holen=async(force)=>{
     if(vonHand&&!force)return;
@@ -1204,7 +1227,7 @@ function wetterVerdrahten(neu,kDatum,kZeit,kOrt,kStandort){
     const [la,lo]=koordVon(kStandort?$("f-"+kStandort).value:"",e&&e.koordinaten);
     $("f-wMond").value=mondphase(d,z);
     info("Wetter wird geholt …");
-    try{const w=await holeWetter(d,z,la,lo);if(!$("f-wTemp"))return;Object.keys(w).forEach(k=>{const el=$("f-"+k);if(el)el.value=w[k];});vonHand=false;info("Wetter für "+fmtDate(d)+(z?" "+z:"")+" übernommen (Quelle: Open-Meteo). Werte lassen sich korrigieren.");}
+    try{const w=await holeWetter(d,z,la,lo);if(!$("f-wTemp"))return;Object.keys(w).forEach(k=>{const el=$("f-"+k);if(el)el.value=w[k];});vonHand=false;info("Wetter für "+fmtDate(d)+(z?" "+z:"")+" übernommen ("+(w.wQuelle||"")+"). Werte lassen sich von Hand korrigieren.");}
     catch(err){info("Wetter nicht abrufbar. Bitte von Hand eintragen.");}
   };
   $("w-hol").addEventListener("click",()=>holen(true));
@@ -1387,8 +1410,8 @@ function exportBackup(){
 }
 function exportStrecke(){
   const nr=lfdNr(),rows=streckeSel().sort(cmpStrecke);
-  const data=csv([["Jagdjahr","Lfd. Nr.","Datum","Uhrzeit","Wildart","Klasse","Stück","Gewicht kg","Jagdart","Ort","Pirsch","Erleger","Art","Verwertung","Wildursprungsschein","Bemerkung","Temperatur °C","Wind km/h","Windrichtung","Bewölkung %","Niederschlag mm","Mond"]]
-    .concat(rows.map(r=>[jjLabel(jjOf(r.datum)),nr[r.id],fmtDate(r.datum),r.uhrzeit,r.wildart,r.klasse,stk(r),dec(r.gewicht),r.jagdart||"Ansitz",r.ort,r.pirsch,r.erleger,r.art,r.verwertung,r.wus,r.bemerkung,dec(r.wTemp),r.wWind,r.wWindrichtung,r.wWolken,dec(r.wNiederschlag),r.wMond])));
+  const data=csv([["Jagdjahr","Lfd. Nr.","Datum","Uhrzeit","Wildart","Klasse","Stück","Gewicht kg","Jagdart","Ort","Pirsch","Erleger","Art","Verwertung","Wildursprungsschein","Bemerkung","Temperatur °C","Wind km/h","Windrichtung","Bewölkung %","Niederschlag mm","Mond","Wetterquelle"]]
+    .concat(rows.map(r=>[jjLabel(jjOf(r.datum)),nr[r.id],fmtDate(r.datum),r.uhrzeit,r.wildart,r.klasse,stk(r),dec(r.gewicht),r.jagdart||"Ansitz",r.ort,r.pirsch,r.erleger,r.art,r.verwertung,r.wus,r.bemerkung,dec(r.wTemp),r.wWind,r.wWindrichtung,r.wWolken,dec(r.wNiederschlag),r.wMond,r.wQuelle])));
   exportFile("Streckenliste_Forst3_"+(S.jj==="alle"?"alle":jjLabel(S.jj).replace("/","-"))+".csv",data);
 }
 function exportVerkauf(){
@@ -1534,7 +1557,7 @@ $("login-form").addEventListener("submit",async e=>{
 /* ---------- Automatische Aktualisierung ----------
    Bei jeder Änderung an dieser Datei APP_BUILD erhöhen. Die App holt regelmäßig die aktuelle Datei vom Server
    (am Zwischenspeicher vorbei) und lädt sich neu, sobald dort ein anderer Stand liegt. Nie während ein Formular offen ist. */
-const APP_BUILD="2026-12-14.1";
+const APP_BUILD="2026-12-14.2";
 let updLauft=false;
 async function pruefeUpdate(){
   if(updLauft||modal||document.visibilityState!=="visible")return;
