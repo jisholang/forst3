@@ -354,3 +354,7 @@ create policy "ansitze lesen"    on public.ansitze for select using (public.ist_
 create policy "ansitze anlegen"  on public.ansitze for insert with check (public.ist_mitglied());
 create policy "ansitze aendern"  on public.ansitze for update using (public.ist_mitglied()) with check (public.ist_mitglied());
 create policy "ansitze loeschen" on public.ansitze for delete using (public.ist_mitglied());
+
+-- Wetterquelle (DWD-Station bzw. Hand-Korrektur)
+alter table public.strecke add column if not exists w_quelle text;
+alter table public.ansitze add column if not exists w_quelle text;
