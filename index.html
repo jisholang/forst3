@@ -194,12 +194,21 @@ th.cur,td.cur{background:var(--accent-soft)}
 .field{display:grid;gap:4px;min-width:0}
 .field.full{grid-column:1/-1}
 .field label{font-size:.85rem;font-weight:600;color:var(--muted)}
+.field>.lab{font-size:.85rem;font-weight:600;color:var(--muted)}
 .field input,.field select,.field textarea{padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);width:100%;min-width:0}
 .field input[hidden]{display:none}
 .field textarea{resize:vertical}
 .field.check{grid-template-columns:auto 1fr;align-items:center;gap:8px}
 .field.check input{width:20px;height:20px;accent-color:var(--accent)}
 .field.check label{font-size:1rem;color:var(--ink)}
+.multi{display:flex;flex-wrap:wrap;gap:6px 16px}
+.multi label{display:flex;align-items:center;gap:6px;font-size:1rem;color:var(--ink)}
+.multi input{width:20px;height:20px;accent-color:var(--accent)}
+.wetter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.anb{display:grid;gap:8px}
+.anb-row{display:grid;grid-template-columns:1.3fr 1.3fr .7fr 1fr auto;gap:6px;align-items:center}
+.anb-row input,.anb-row select{padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);min-width:0;width:100%}
+@media (max-width:520px){.anb-row{grid-template-columns:1fr 1fr}.anb-row .anb-x{grid-column:2;justify-self:end}}
 .field[hidden]{display:none}
 #karte{height:calc(100vh - 150px);min-height:420px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .leaflet-container{font-family:var(--font-body)}
@@ -251,6 +260,7 @@ body.k-full #karte{flex:1;height:auto;min-height:0}
     <nav id="tabs" role="tablist" aria-label="Bereiche">
       <button role="tab" data-tab="uebersicht">Übersicht</button>
       <button role="tab" data-tab="strecke">Streckenliste</button>
+      <button role="tab" data-tab="ansitz">Ansitz</button>
       <button role="tab" data-tab="verkauf">Verkauf</button>
       <button role="tab" data-tab="aufgaben">To-dos</button>
       <button role="tab" data-tab="einrichtungen">Einrichtungen</button>
@@ -333,23 +343,44 @@ const ZAHLUNG=["Bar","Überweisung","PayPal","Sonstige"];
 const KATEGORIEN=["Reviereinrichtungen","Kirrung/Fütterung","Behörde/Abschussplan","Jagdgenossenschaft/Pacht","Wildschaden","Jagdbetrieb","Hund","Sonstiges"];
 const PRIO=["normal","hoch","niedrig"];
 
+const WINDRICHTUNG=["","N","NO","O","SO","S","SW","W","NW"];
+const MONDPHASEN=["","Neumond","zunehmende Sichel","erstes Viertel","zunehmender Mond","Vollmond","abnehmender Mond","letztes Viertel","abnehmende Sichel"];
+const NUTZUNG=["Ansitz","Drückjagd","Kirrjagd"];
+/* Wetter: wird vom Wetterdienst geholt und lässt sich von Hand korrigieren */
+const WETTER_SPEC=[
+  {k:"wTemp",l:"Temperatur (°C)",t:"number",step:0.1,wetter:true},
+  {k:"wWind",l:"Wind (km/h)",t:"number",min:0,step:1,wetter:true},
+  {k:"wWindrichtung",l:"Windrichtung (aus)",t:"select",opts:WINDRICHTUNG,wetter:true},
+  {k:"wWolken",l:"Bewölkung (%)",t:"number",min:0,step:1,wetter:true},
+  {k:"wNiederschlag",l:"Niederschlag (mm/h)",t:"number",min:0,step:0.1,wetter:true},
+  {k:"wMond",l:"Mond",t:"select",opts:MONDPHASEN,wetter:true}
+];
 const SPEC={
   strecke:[
-    {k:"datum",l:"Datum",t:"date",req:true},
-    {k:"uhrzeit",l:"Uhrzeit",t:"time"},
     {k:"wildart",l:"Wildart",t:"select",opts:WILDARTEN,req:true},
     {k:"klasse",l:"Klasse / Geschlecht",t:"text",list:"dl-klasse"},
+    {k:"erleger",l:"Erleger",t:"text",list:"dl-erleger"},
+    {k:"jagdart",l:"Jagdart",t:"select",opts:["Ansitz","Pirsch","Drückjagd"]},
+    {k:"ort",l:"Stand / Einrichtung",t:"text",list:"dl-ort"},
+    {k:"pirsch",l:"Pirsch: wo und wie",t:"textarea",full:true},
+    {k:"datum",l:"Datum",t:"date",req:true},
+    {k:"uhrzeit",l:"Uhrzeit",t:"time"},
     {k:"anzahl",l:"Stück",t:"number",min:1,step:1},
     {k:"gewicht",l:"Gewicht aufgebrochen gesamt (kg)",t:"number",min:0,step:0.1},
-    {k:"jagdart",l:"Jagdart",t:"select",opts:["Ansitz","Pirsch","Drückjagd"]},
-    {k:"ort",l:"Ort / Einrichtung",t:"text",list:"dl-ort"},
-    {k:"pirsch",l:"Pirsch: wo und wie",t:"textarea",full:true},
-    {k:"erleger",l:"Erleger",t:"text",list:"dl-erleger"},
     {k:"art",l:"Art",t:"select",opts:ARTEN},
     {k:"verwertung",l:"Verwertung",t:"select",opts:VERWERTUNG},
-    {k:"wus",l:"Wildursprungsschein / Wildmarke",t:"text",full:true},
-    {k:"bemerkung",l:"Bemerkung",t:"textarea",full:true}
-  ],
+    {k:"wus",l:"Wildursprungsschein / Wildmarke",t:"text",full:true}
+  ].concat(WETTER_SPEC,[{k:"bemerkung",l:"Bemerkung",t:"textarea",full:true}]),
+  ansitze:[
+    {k:"datum",l:"Datum",t:"date",req:true},
+    {k:"jaeger",l:"Jäger",t:"text"},
+    {k:"beginn",l:"Beginn",t:"time"},
+    {k:"ende",l:"Ende",t:"time"},
+    {k:"stand",l:"Stand / Einrichtung",t:"text"},
+    {k:"standort",l:"Standort (Breite, Länge)",t:"text"},
+    {k:"anblick",l:"Anblick",t:"anblick",full:true},
+    {k:"notiz",l:"Notiz zum Anblick",t:"textarea",full:true}
+  ].concat(WETTER_SPEC),
   verkauf:[
     {k:"datum",l:"Datum",t:"date",req:true},
     {k:"kaeufer",l:"Käufer",t:"text",list:"dl-kaeufer",req:true},
@@ -366,6 +397,7 @@ const SPEC={
   einrichtungen:[
     {k:"name",l:"Name",t:"text",req:true,full:true},
     {k:"typ",l:"Typ",t:"select",opts:ETYP},
+    {k:"nutzung",l:"Nutzungsart (mehrere möglich)",t:"multi",opts:NUTZUNG,full:true},
     {k:"zustand",l:"Zustand",t:"select",opts:EZUST},
     {k:"lage",l:"Lage / Revierteil",t:"text",full:true},
     {k:"koordinaten",l:"Koordinaten (Breite, Länge)",t:"text",full:true},
@@ -425,7 +457,7 @@ function uniq(list){return Array.from(new Set(list.filter(Boolean).map(s=>String
 
 /* ---------- Zustand ---------- */
 const S={owner:false,uid:null,email:"",me:null,session:null,mitglieder:[],strecke:[],verkauf:[],todos:[],einrichtungen:[],karte:[],karteStand:null,plan:{},revier:null,jj:jjOf(todayStr()),tab:"uebersicht",
-  eQuery:"",eTyp:"",sQuery:"",sWild:"",vFilter:"alle",tFilter:"offen",tKat:""};
+  eQuery:"",eTyp:"",eNutz:"",sWild:"",sErl:"",sOrt:"",sJagd:"",ansitze:[],vFilter:"alle",tFilter:"offen",tKat:""};
 const CFG=window.FORST3_CONFIG||{};
 const cfgOk=!!(window.supabase&&CFG.url&&CFG.anonKey&&CFG.url.indexOf("DEIN-PROJEKT")<0);
 const sb=cfgOk?window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
@@ -443,14 +475,14 @@ function errText(e){
 }
 
 /* Feldnamen App <-> Datenbank */
-const K2DB={qfFid:"qf_fid",qfName:"qf_name",qfFehlt:"qf_fehlt",preisKg:"preis_kg",streckeId:"strecke_id",erledigtAm:"erledigt_am",erfasstVon:"erfasst_von",pachtSeit:"pacht_seit",gutachtenJahr:"gutachten_jahr",uebertragQuelle:"uebertrag_quelle"};
+const K2DB={qfFid:"qf_fid",qfName:"qf_name",qfFehlt:"qf_fehlt",preisKg:"preis_kg",streckeId:"strecke_id",erledigtAm:"erledigt_am",erfasstVon:"erfasst_von",pachtSeit:"pacht_seit",gutachtenJahr:"gutachten_jahr",uebertragQuelle:"uebertrag_quelle",wTemp:"w_temp",wWind:"w_wind",wWindrichtung:"w_windrichtung",wWolken:"w_wolken",wNiederschlag:"w_niederschlag",wMond:"w_mond"};
 const DB2K={};Object.keys(K2DB).forEach(k=>{DB2K[K2DB[k]]=k;});
 const NULL_IF_EMPTY=new Set(["kontrolle","datum","faellig","erledigt_am","pacht_seit","strecke_id","erfasst_von"]);
 function toDb(o){const r={};Object.keys(o).forEach(k=>{const c=K2DB[k]||k;let v=o[k];if(v===""&&NULL_IF_EMPTY.has(c))v=null;r[c]=v;});return r;}
 function fromDb(o){const r={};Object.keys(o).forEach(k=>{r[DB2K[k]||k]=o[k];});return r;}
 
 async function loadAll(){
-  const t=["strecke","verkauf","todos","abschussplan","revier","mitglieder","einrichtungen","karte_features","karte_meta","behoerde"];
+  const t=["strecke","verkauf","todos","abschussplan","revier","mitglieder","einrichtungen","karte_features","karte_meta","behoerde","ansitze"];
   const res=await Promise.all(t.map(n=>sb.from(n).select("*")));
   const bad=res.find(r=>r.error);if(bad)throw bad.error;
   S.strecke=res[0].data.map(fromDb);
@@ -462,6 +494,7 @@ async function loadAll(){
   S.einrichtungen=res[6].data.map(fromDb);
   S.karte=res[7].data;S.karteStand=(res[8].data.find(x=>x.id==="stand")||{}).stand||null;
   S.behoerde=res[9].data.map(fromDb).find(r=>r.id==="stammdaten")||null;
+  S.ansitze=res[10].data.map(fromDb);
   S.me=S.mitglieder.find(m=>m.user_id===S.uid)||null;
   S.owner=!!(S.me&&S.me.aktiv&&S.me.rolle==="admin");
   S.gast=!!(S.me&&S.me.aktiv&&S.me.rolle==="gast");
@@ -734,32 +767,40 @@ function vorgabenBlock(){
 function vStrecke(){
   const nr=lfdNr();
   let rows=streckeSel();
-  const wildOpts=uniq(rows.map(r=>r.wildart));
+  const standOf=r=>r.jagdart==="Pirsch"?"Pirsch":(r.ort||"");
+  const wildOpts=uniq(rows.map(r=>r.wildart)),erlOpts=uniq(rows.map(r=>r.erleger)),ortOpts=uniq(rows.map(standOf)),jagdOpts=uniq(rows.map(r=>r.jagdart||"Ansitz"));
   if(S.sWild)rows=rows.filter(r=>r.wildart===S.sWild);
-  if(S.sQuery){const q=S.sQuery.toLowerCase();rows=rows.filter(r=>[r.wildart,r.klasse,r.ort,r.pirsch,r.jagdart,r.erleger,r.bemerkung,r.wus,r.art,r.verwertung].join(" ").toLowerCase().indexOf(q)>=0);}
+  if(S.sErl)rows=rows.filter(r=>S.sErl==="__offen"?!r.erleger:r.erleger===S.sErl);
+  if(S.sOrt)rows=rows.filter(r=>standOf(r)===S.sOrt);
+  if(S.sJagd)rows=rows.filter(r=>(r.jagdart||"Ansitz")===S.sJagd);
   rows.sort((a,b)=>cmpStrecke(b,a));
+  const sel=(id,lab,all,opts,cur,extra)=>`<select id="${id}" aria-label="${lab}"><option value="">${all}</option>${extra||""}${opts.map(w=>`<option${w===cur?" selected":""}>${esc(w)}</option>`).join("")}</select>`;
+  const aktiv=S.sWild||S.sErl||S.sOrt||S.sJagd;
   const bar=`<div class="bar"><h2>Streckenliste ${S.jj==="alle"?"(alle Jagdjahre)":jjLabel(S.jj)}</h2>
-    <input type="search" id="s-q" class="grow" placeholder="Suchen: Ort, Erleger, Bemerkung" value="${esc(S.sQuery)}" aria-label="Streckenliste durchsuchen">
-    <select id="s-w" aria-label="Wildart filtern"><option value="">Alle Wildarten</option>${wildOpts.map(w=>`<option${w===S.sWild?" selected":""}>${esc(w)}</option>`).join("")}</select>
+    ${sel("s-w","Wildart filtern","Alle Wildarten",wildOpts,S.sWild)}
+    ${sel("s-e","Erleger filtern","Alle Erleger",erlOpts,S.sErl,`<option value="__offen"${S.sErl==="__offen"?" selected":""}>Erleger offen</option>`)}
+    ${sel("s-o","Stand filtern","Alle Stände",ortOpts,S.sOrt)}
+    ${sel("s-j","Jagdart filtern","Alle Jagdarten",jagdOpts,S.sJagd)}
+    ${aktiv?`<button class="btn" data-act="s-reset">Filter zurücksetzen</button>`:""}
     <button class="btn" data-act="export-strecke">CSV-Export</button>
     <button class="btn btn-primary" data-act="new" data-col="strecke">Strecke erfassen</button></div>`;
   if(!S.strecke.length)return bar+empty("Noch keine Strecke erfasst.","Ersten Eintrag erfassen","strecke");
   if(!rows.length)return bar+`<div class="empty"><p>Keine Einträge für diese Auswahl.</p></div>`;
   return bar+`<p class="small">Laut Landratsamt: jedes Stück in eigener Zeile, Fallwild mit Ursache in der Bemerkung, Kitze vor dem 01.09. nicht anrechenbar.</p><div class="tw"><table>
-    <thead><tr><th>Nr.</th><th>Datum</th><th>Wildart / Klasse</th><th class="num">Stk</th><th class="num">kg</th><th>Erleger</th><th>Ort</th><th>Jagdart</th><th>Art</th><th class="opt">Verwertung</th></tr></thead>
+    <thead><tr><th>Nr.</th><th>Datum</th><th>Wildart / Klasse</th><th>Erleger</th><th>Stand</th><th>Jagdart</th><th>Art</th><th class="num">Stk</th><th class="num">kg</th><th class="opt">Verwertung</th></tr></thead>
     <tbody>${rows.map(r=>`<tr class="click" tabindex="0" data-act="edit" data-col="strecke" data-id="${esc(r.id)}">
       <td class="nr">${nr[r.id]||""}</td>
       <td class="num">${fmtDate(r.datum)}${r.uhrzeit?`<div class="small">${esc(r.uhrzeit)}</div>`:""}</td>
       <td><span class="wa">${esc(r.wildart)}</span>${r.klasse?`<div class="small">${esc(r.klasse)}</div>`:""}</td>
-      <td class="num">${stk(r)}</td>
-      <td class="num">${r.gewicht!=null&&r.gewicht!==""?nf1.format(r.gewicht):""}</td>
       <td>${r.erleger?esc(r.erleger):`<span class="small">offen</span>`}</td>
       <td>${r.jagdart==="Pirsch"?esc(r.pirsch||r.ort||""):esc(r.ort||"")}</td>
       <td>${esc(r.jagdart||"")}</td>
       <td>${artWarn(r)?`<span class="chip signal">${esc(r.art)}</span>`:`<span class="chip">${esc(r.art||"Erlegt")}</span>`}</td>
+      <td class="num">${stk(r)}</td>
+      <td class="num">${r.gewicht!=null&&r.gewicht!==""?nf1.format(r.gewicht):""}</td>
       <td class="opt">${r.verwertung&&r.verwertung!=="offen"?esc(r.verwertung):`<span class="small">offen</span>`}</td>
     </tr>`).join("")}</tbody>
-    <tfoot><tr><td></td><td colspan="2">${rows.length} Einträge</td><td class="num">${sum(rows,stk)}</td><td class="num">${nf1.format(sum(rows,r=>r.gewicht))}</td><td></td><td></td><td></td><td></td><td class="opt"></td></tr></tfoot>
+    <tfoot><tr><td></td><td colspan="2">${rows.length} Einträge</td><td></td><td></td><td></td><td></td><td class="num">${sum(rows,stk)}</td><td class="num">${nf1.format(sum(rows,r=>r.gewicht))}</td><td class="opt"></td></tr></tfoot>
   </table></div>`;
 }
 
@@ -839,27 +880,30 @@ function vEinrichtungen(){
   let rows=S.einrichtungen.slice();
   const typs=uniq(rows.map(e=>e.typ));
   if(S.eTyp)rows=rows.filter(e=>(e.typ||"")===S.eTyp);
+  if(S.eNutz)rows=rows.filter(e=>(e.nutzung||[]).indexOf(S.eNutz)>=0);
   if(S.eQuery){const q=S.eQuery.toLowerCase();rows=rows.filter(e=>[e.name,e.typ,e.lage,e.bemerkung,e.zustand].join(" ").toLowerCase().indexOf(q)>=0);}
   rows.sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"de"));
   const bar=`<div class="bar"><h2>Einrichtungen</h2>
     <input type="search" id="e-q" class="grow" placeholder="Suchen: Name, Lage, Bemerkung" value="${esc(S.eQuery)}" aria-label="Einrichtungen durchsuchen">
     <select id="e-t" aria-label="Typ filtern"><option value="">Alle Typen</option>${typs.map(t=>`<option${t===S.eTyp?" selected":""}>${esc(t)}</option>`).join("")}</select>
+    <select id="e-n" aria-label="Nutzungsart filtern"><option value="">Alle Nutzungsarten</option>${NUTZUNG.map(t=>`<option${t===S.eNutz?" selected":""}>${esc(t)}</option>`).join("")}</select>
     <button class="btn btn-primary" data-act="new" data-col="einrichtungen">Einrichtung anlegen</button></div>`;
   const tipp=`<p class="small">Neue Einrichtungen kannst du auch beim Erfassen einer Strecke oder eines To-dos anlegen: neuen Ort eintippen und „als neue Einrichtung speichern“ anhaken.</p>`;
   if(!S.einrichtungen.length)return bar+empty("Noch keine Einrichtungen erfasst.","Erste Einrichtung anlegen","einrichtungen")+tipp;
   if(!rows.length)return bar+`<div class="empty"><p>Keine Einrichtungen für diese Auswahl.</p></div>`;
   const jjH=S.jj==="alle"?"Strecke":"Strecke "+jjKurz(S.jj);
   return bar+`<div class="tw"><table>
-    <thead><tr><th>Einrichtung</th><th>Typ</th><th>Zustand</th><th class="num opt">Kontrolle</th><th class="num">${jjH}</th><th class="num opt">Zuletzt</th><th class="opt">Karte</th></tr></thead>
+    <thead><tr><th>Einrichtung</th><th>Typ</th><th>Nutzungsart</th><th>Zustand</th><th class="num opt">Kontrolle</th><th class="num">${jjH}</th><th class="num opt">Zuletzt</th><th class="opt">Karte</th></tr></thead>
     <tbody>${rows.map(e=>{const st=eStats(e.name),ml=mapLink(e.koordinaten);return `<tr class="click" tabindex="0" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}">
       <td><span class="wa">${esc(e.name)}</span>${e.lage?`<div class="small">${esc(e.lage)}</div>`:""}</td>
       <td>${e.typ?esc(e.typ):'<span class="small">offen</span>'}</td>
+      <td>${(e.nutzung||[]).length?(e.nutzung||[]).map(n=>`<span class="chip">${esc(n)}</span>`).join(" "):'<span class="small">offen</span>'}</td>
       <td>${zChip(e.zustand)}</td>
       <td class="num opt">${fmtDate(e.kontrolle)}</td>
       <td class="num">${st.jj||""}</td>
       <td class="num opt">${fmtDate(st.last)}</td>
       <td class="opt">${e.qfFehlt?'<span class="chip signal">in QField gelöscht</span>':""}${ml?`<a href="${ml}" target="_blank" rel="noopener">Karte</a>`:""}</td></tr>`;}).join("")}</tbody>
-    <tfoot><tr><td colspan="3">${rows.length} Einrichtungen</td><td class="opt"></td><td class="num">${rows.reduce((a,e)=>a+eStats(e.name).jj,0)}</td><td class="opt"></td><td class="opt"></td></tr></tfoot>
+    <tfoot><tr><td colspan="4">${rows.length} Einrichtungen</td><td class="opt"></td><td class="num">${rows.reduce((a,e)=>a+eStats(e.name).jj,0)}</td><td class="opt"></td><td class="opt"></td></tr></tfoot>
   </table></div>${(()=>{const pl=S.strecke.filter(r=>r.jagdart==="Pirsch"&&inJJ(r));const n=sum(pl,stk);return n?`<p class="small">Auf der Pirsch erlegt${S.jj==="alle"?"":" im Jagdjahr "+jjLabel(S.jj)}: ${n} Stück (keiner Einrichtung zugeordnet).</p>`:"";})()}${tipp}`;
 }
 const K_STYLE={"Kanzel":{c:"#3d5838"},"Kirrung":{c:"#bf5418"},"DJ Stand":{c:"#8a2b2b"},"Jagdgrenze":{c:"#c0392b",line:true,w:3},"Pirschwege":{c:"#2c5aa0",line:true,w:3,dash:"6 6"}};
@@ -910,7 +954,7 @@ function mountMap(){
     const LBL={Stand:"Art",Wichtig:"Wichtig",gesehen:"Gesehen","Schütze":"Schütze",Erlegt:"Erlegt",Zustand:"Zustand","Bestückt":"Bestückt",Angenommen:"Angenommen"};
     const extra=Object.keys(p).filter(k=>!/^(name|Name|fid|fid_1|Nummer)$/.test(k)&&p[k]!==null&&String(p[k]).trim()!=="").map(k=>`<span class="small">${esc(LBL[k]||k)}: ${esc(String(p[k]).trim())}</span>`).join("");
     const titel=isDJ?("Drückjagdstand"+(djNr(f)?" Nr. "+djNr(f):"")):(nm||f.ebene);
-    lyr.bindPopup(`<div class="k-pop"><b>${esc(titel)}</b><span class="small">${esc(kLabel(f.ebene))}${e&&!S.gast&&f.name&&norm(f.name)!==norm(e.name)?" · in QField: "+esc(f.name):""}</span>${extra}${e&&!S.gast?`<span class="small">${e.zustand?"Zustand: "+esc(e.zustand):""}${eStats(e.name).ges?" · Strecke: "+eStats(e.name).ges:""}</span><button class="btn" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}">Einrichtung öffnen</button>`:""}</div>`);
+    lyr.bindPopup(`<div class="k-pop"><b>${esc(titel)}</b><span class="small">${esc(kLabel(f.ebene))}${e&&!S.gast&&f.name&&norm(f.name)!==norm(e.name)?" · in QField: "+esc(f.name):""}</span>${extra}${e&&!S.gast?`<span class="small">${(e.nutzung||[]).length?"Nutzung: "+esc(e.nutzung.join(", "))+" · ":""}${e.zustand?"Zustand: "+esc(e.zustand):""}${eStats(e.name).ges?" · Strecke: "+eStats(e.name).ges:""}</span><button class="btn" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}">Einrichtung öffnen</button>`:""}</div>`);
     if(isDJ)lyr.bindTooltip(titel+(p.Stand?" · "+String(p.Stand).trim():""),{direction:"top",offset:[0,-12]});
     else if(nm&&!st.line)lyr.bindTooltip(nm,{direction:"top",offset:[0,-6]});
     lyr.addTo(g);
@@ -922,6 +966,9 @@ function mountMap(){
     const lab=()=>{const on=document.body.classList.contains("k-full");b.textContent=on?"Vollbild beenden":"Vollbild";b.setAttribute("aria-pressed",on);};lab();
     b.onclick=()=>{kVollbild(!document.body.classList.contains("k-full"));lab();};return b;}});
   new FS({position:"topright"}).addTo(MAP);
+  const GO=L.Control.extend({onAdd(){const b=L.DomUtil.create("button","btn k-fs");b.type="button";b.textContent="GOTO FORST3";b.title="Zurück zur Ansicht des ganzen Reviers";L.DomEvent.disableClickPropagation(b);
+    b.onclick=()=>{const g=MAPLAYERS["Jagdgrenze"]||all;try{MAP.fitBounds(g.getBounds().pad(0.05));}catch(e){MAP.setView([47.87,11.02],13);}};return b;}});
+  new GO({position:"topright"}).addTo(MAP);
   try{const z=localStorage.getItem("f3-karte");if(z){const o=JSON.parse(z);MAP.setView([o.lat,o.lng],o.z);}}catch(e){}
   MAP.on("moveend",()=>{try{localStorage.setItem("f3-karte",JSON.stringify({lat:MAP.getCenter().lat,lng:MAP.getCenter().lng,z:MAP.getZoom()}));}catch(e){}});
   if(GEO&&navigator.geolocation){
@@ -992,7 +1039,7 @@ function openKonto(){
   $("m-save").textContent=S.gast?"Schließen":"Passwort speichern";
   $("k-out").addEventListener("click",async()=>{closeModal();await sb.auth.signOut();});
 }
-const VIEWS={uebersicht:vUebersicht,strecke:vStrecke,verkauf:vVerkauf,aufgaben:vAufgaben,einrichtungen:vEinrichtungen,karte:vKarte,verwaltung:vVerwaltung};
+const VIEWS={uebersicht:vUebersicht,strecke:vStrecke,ansitz:vAnsitz,verkauf:vVerkauf,aufgaben:vAufgaben,einrichtungen:vEinrichtungen,karte:vKarte,verwaltung:vVerwaltung};
 
 /* ---------- Rendern ---------- */
 let jjSig="";
@@ -1011,7 +1058,7 @@ function renderHeader(){
   document.querySelectorAll("#tabs button").forEach(b=>{
     b.hidden=S.gast?b.dataset.tab!=="karte":((b.dataset.tab==="verkauf"||b.dataset.tab==="verwaltung")&&!S.owner);
     const on=b.dataset.tab===S.tab;b.setAttribute("aria-selected",on);
-    const base={uebersicht:"Übersicht",strecke:"Streckenliste",verkauf:"Verkauf",aufgaben:"To-dos",einrichtungen:"Einrichtungen",karte:"Karte",verwaltung:"Verwaltung"}[b.dataset.tab];
+    const base={uebersicht:"Übersicht",strecke:"Streckenliste",ansitz:"Ansitz",verkauf:"Verkauf",aufgaben:"To-dos",einrichtungen:"Einrichtungen",karte:"Karte",verwaltung:"Verwaltung"}[b.dataset.tab];
     b.innerHTML=esc(base)+(b.dataset.tab==="aufgaben"&&over?`<span class="cnt" title="fällig oder überfällig">${over}</span>`:"")+(b.dataset.tab==="verwaltung"&&S.mitglieder.some(m=>!m.aktiv)?`<span class="cnt" title="gesperrte Mitglieder">${S.mitglieder.filter(m=>!m.aktiv).length}</span>`:"");
   });
 }
@@ -1047,6 +1094,8 @@ function fieldHTML(f,val){
   let inp;
   if(f.t==="textarea")inp=`<textarea id="${id}" rows="${f.rows||3}">${esc(val)}</textarea>`;
   else if(f.t==="select")inp=`<select id="${id}">${f.opts.map(o=>`<option value="${esc(o)}"${o===val?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
+  else if(f.t==="multi"){const vs=Array.isArray(val)?val:[];return `<div class="${cls}"><span class="lab">${esc(f.l)}</span><div class="multi" id="${id}">${f.opts.map((o,i)=>`<label><input type="checkbox" value="${esc(o)}"${vs.indexOf(o)>=0?" checked":""}>${esc(o)}</label>`).join("")}</div></div>`;}
+  else if(f.t==="anblick"){return `<div class="${cls}"><span class="lab">${esc(f.l)}</span><div class="anb" id="${id}"></div><div><button type="button" class="btn btn-small" id="anb-add">Anblick hinzufügen</button></div></div>`;}
   else if(f.t==="strecke"){
     const opts=S.strecke.slice().sort((a,b)=>cmpStrecke(b,a)).slice(0,300);
     inp=`<select id="${id}"><option value="">keine Verknüpfung</option>${opts.map(r=>`<option value="${esc(r.id)}"${r.id===val?" selected":""}>${esc(streckeLabel(r))}</option>`).join("")}</select>`;
@@ -1054,14 +1103,16 @@ function fieldHTML(f,val){
   else inp=`<input id="${id}" type="${f.t}"${f.list?` list="${f.list}"`:""}${f.step!=null?` step="${f.step}"`:""}${f.min!=null?` min="${f.min}"`:""}${f.t==="number"?' inputmode="decimal"':""}${f.req?" required":""} value="${esc(val==null?"":val)}" autocomplete="off">`;
   return `<div class="${cls}">${lab}${inp}</div>`;
 }
+function nowHM(){const d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
 function defaults(col){
   const t=todayStr();
+  if(col==="ansitze")return {datum:t,beginn:nowHM(),jaeger:(S.me&&SCHUETZEN.indexOf(S.me.name)>=0)?S.me.name:"",anblick:[]};
   if(col==="einrichtungen")return {typ:"",zustand:"gut"};
   if(col==="strecke")return {datum:t,anzahl:1,art:"Erlegt",verwertung:"offen",jagdart:"Ansitz",erleger:""};
   if(col==="verkauf")return {datum:t,zahlungsart:"Bar",bezahlt:false};
   return {kategorie:"Sonstiges",prio:"normal",erledigt:false};
 }
-const TITLES={einrichtungen:["Einrichtung anlegen","Einrichtung bearbeiten"],revier:["Revier-Informationen","Revier-Informationen bearbeiten"],behoerde:["Behörde","Behörde bearbeiten"],strecke:["Strecke erfassen","Strecke bearbeiten"],verkauf:["Verkauf erfassen","Verkauf bearbeiten"],todos:["Aufgabe anlegen","Aufgabe bearbeiten"]};
+const TITLES={einrichtungen:["Einrichtung anlegen","Einrichtung bearbeiten"],revier:["Revier-Informationen","Revier-Informationen bearbeiten"],behoerde:["Behörde","Behörde bearbeiten"],strecke:["Strecke erfassen","Strecke bearbeiten"],verkauf:["Verkauf erfassen","Verkauf bearbeiten"],todos:["Aufgabe anlegen","Aufgabe bearbeiten"],ansitze:["Ansitz erfassen","Ansitz bearbeiten"]};
 
 function openModal(title,body,opts){
   lastFocus=document.activeElement;
@@ -1071,7 +1122,8 @@ function openModal(title,body,opts){
   $("m-save").disabled=false;$("m-save").textContent="Speichern";
   modal=opts;
   $("overlay").hidden=false;
-  const first=$("m-body").querySelector("input,select,textarea");if(first)first.focus();
+  const touch=window.matchMedia&&matchMedia("(pointer:coarse)").matches;
+  const first=$("m-body").querySelector("input:not([type=date]):not([type=time]),select,textarea");if(first&&!touch)first.focus();
 }
 function closeModal(){$("overlay").hidden=true;modal=null;clearTimeout(delTimer);if(lastFocus&&lastFocus.focus&&document.body.contains(lastFocus))lastFocus.focus();}
 
@@ -1102,6 +1154,107 @@ function ortGruppen(){
   const weitere=uniq(S.strecke.map(r=>r.ort).concat(S.todos.map(r=>r.ort)).filter(o=>o&&String(o).trim()&&!S.einrichtungen.some(e=>norm(e.name)===norm(o)))).sort((a,b)=>a.localeCompare(b,"de"));
   return [{label:"Einrichtungen",opts:ein},{label:"Weitere Orte",opts:weitere}];
 }
+/* ---------- Wetter ---------- */
+function mondphase(datum,zeit){
+  const t=Date.parse(datum+"T"+(zeit||"12:00")+":00");if(isNaN(t))return "";
+  const syn=29.530588853,ref=Date.UTC(2000,0,6,18,14);
+  let age=((t-ref)/864e5)%syn;if(age<0)age+=syn;
+  const i=Math.floor((age/syn)*8+0.5)%8;
+  return MONDPHASEN[i+1];
+}
+function himmel(g){return WINDRICHTUNG[1+Math.round(((g%360)+360)%360/45)%8];}
+function koordVon(...txt){for(const t of txt){const m=String(t||"").match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);if(m){const a=Number(m[1].replace(",",".")),b=Number(m[2].replace(",","."));if(Math.abs(a)<=90&&Math.abs(b)<=180)return [a,b];}}return [47.87,11.02];}
+async function holeWetter(datum,zeit,lat,lon){
+  const heute=todayStr(),alt=days(datum,heute);
+  if(alt<-14)throw new Error("zukunft");
+  const base=alt>80?"https://archive-api.open-meteo.com/v1/archive":"https://api.open-meteo.com/v1/forecast";
+  const u=base+"?latitude="+lat.toFixed(4)+"&longitude="+lon.toFixed(4)+"&hourly=temperature_2m,precipitation,cloud_cover,wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=Europe%2FBerlin&start_date="+datum+"&end_date="+datum;
+  const r=await fetch(u);if(!r.ok)throw new Error("http "+r.status);
+  const j=await r.json(),h=j.hourly||{};
+  const std=zeit?Number(zeit.slice(0,2))+(Number(zeit.slice(3,5))>=30?1:0):(datum===heute?new Date().getHours():12);
+  const i=(h.time||[]).findIndex(x=>Number(x.slice(11,13))===Math.min(23,std));
+  if(i<0||h.temperature_2m[i]==null)throw new Error("keine daten");
+  return {wTemp:Math.round(h.temperature_2m[i]*10)/10,wWind:Math.round(h.wind_speed_10m[i]),wWindrichtung:himmel(h.wind_direction_10m[i]),wWolken:Math.round(h.cloud_cover[i]),wNiederschlag:Math.round((h.precipitation[i]||0)*10)/10};
+}
+function wetterKurz(r){
+  const t=[];
+  if(r.wTemp!=null&&r.wTemp!=="")t.push(nf1.format(r.wTemp)+" °C");
+  if(r.wWind!=null&&r.wWind!=="")t.push((r.wWindrichtung?r.wWindrichtung+" ":"")+r.wWind+" km/h");
+  if(r.wWolken!=null&&r.wWolken!=="")t.push(r.wWolken+" % Wolken");
+  if(r.wNiederschlag)t.push(nf1.format(r.wNiederschlag)+" mm");
+  if(r.wMond)t.push(r.wMond);
+  return t.join(" · ");
+}
+/* Wetterfelder im Formular: automatisch holen, solange nicht von Hand geändert; Knopf holt neu */
+function wetterVerdrahten(neu,kDatum,kZeit,kOrt,kStandort){
+  const felder=WETTER_SPEC.map(f=>$("f-"+f.k)).filter(Boolean);if(!felder.length)return;
+  const leer=felder.every(el=>el.value==="");
+  let vonHand=!neu&&!leer;
+  const box=document.createElement("div");box.className="field full";
+  box.innerHTML='<span class="lab">Wetter</span><div class="wetter-bar"><button type="button" class="btn btn-small" id="w-hol">Wetter vom Wetterdienst holen</button><span class="small" id="w-info">Werte werden für Datum, Uhrzeit und Stand geholt und lassen sich von Hand korrigieren.</span></div>';
+  felder[0].closest(".field").before(box);
+  felder.forEach(el=>el.addEventListener("input",()=>{vonHand=true;}));
+  felder.forEach(el=>el.addEventListener("change",()=>{vonHand=true;}));
+  const info=t=>{const i=$("w-info");if(i)i.textContent=t;};
+  const holen=async(force)=>{
+    if(vonHand&&!force)return;
+    const d=$("f-"+kDatum).value;if(!d){info("Erst ein Datum eintragen.");return;}
+    const z=$("f-"+kZeit).value,ortTxt=$("f-"+kOrt)?$("f-"+kOrt).value:"";
+    const e=S.einrichtungen.find(x=>norm(x.name)===norm(ortTxt));
+    const [la,lo]=koordVon(kStandort?$("f-"+kStandort).value:"",e&&e.koordinaten);
+    $("f-wMond").value=mondphase(d,z);
+    info("Wetter wird geholt …");
+    try{const w=await holeWetter(d,z,la,lo);if(!$("f-wTemp"))return;Object.keys(w).forEach(k=>{const el=$("f-"+k);if(el)el.value=w[k];});vonHand=false;info("Wetter für "+fmtDate(d)+(z?" "+z:"")+" übernommen (Quelle: Open-Meteo). Werte lassen sich korrigieren.");}
+    catch(err){info("Wetter nicht abrufbar. Bitte von Hand eintragen.");}
+  };
+  $("w-hol").addEventListener("click",()=>holen(true));
+  [kDatum,kZeit,kOrt,kStandort].filter(Boolean).forEach(k=>{const el=$("f-"+k);if(el)el.addEventListener("change",()=>holen(false));});
+  if(neu)holen(false);
+}
+/* ---------- Anblick ---------- */
+function anblickZeile(a){
+  const d=document.createElement("div");d.className="anb-row";
+  const wa=WILDARTEN.concat(["Rotwild","Damwild","Hase","Federwild","Sonstiges"]);
+  d.innerHTML=`<select aria-label="Wildart">${wa.map(w=>`<option${w===(a.wildart||"Rehwild")?" selected":""}>${esc(w)}</option>`).join("")}</select>
+    <input type="text" aria-label="Klasse" placeholder="Klasse, z. B. Geiß" value="${esc(a.klasse||"")}">
+    <input type="number" aria-label="Anzahl" min="1" step="1" inputmode="numeric" value="${esc(a.anzahl||1)}">
+    <input type="time" aria-label="Uhrzeit" value="${esc(a.uhrzeit||"")}">
+    <button type="button" class="btn btn-small anb-x" aria-label="Zeile entfernen">Entfernen</button>`;
+  d.querySelector(".anb-x").addEventListener("click",()=>d.remove());
+  return d;
+}
+function anblickAufbauen(list){
+  const box=$("f-anblick");if(!box)return;
+  (Array.isArray(list)?list:[]).forEach(a=>box.appendChild(anblickZeile(a)));
+  $("anb-add").addEventListener("click",()=>{box.appendChild(anblickZeile({uhrzeit:nowHM()}));});
+}
+function leseAnblick(){
+  const box=$("f-anblick");if(!box)return [];
+  return Array.from(box.querySelectorAll(".anb-row")).map(r=>{const [w,k,n,u]=r.querySelectorAll("select,input");return {wildart:w.value,klasse:k.value.trim(),anzahl:Math.max(1,Number(n.value)||1),uhrzeit:u.value};});
+}
+function anblickKurz(list){
+  const by={};(list||[]).forEach(a=>{const k=a.wildart+(a.klasse?" ("+a.klasse+")":"");by[k]=(by[k]||0)+(Number(a.anzahl)||1);});
+  return Object.keys(by).map(k=>by[k]+" "+k).join(", ");
+}
+function vAnsitz(){
+  let rows=S.ansitze.filter(inJJ).sort((a,b)=>((b.datum||"")+(b.beginn||"")).localeCompare((a.datum||"")+(a.beginn||""))||String(b.erstellt||"").localeCompare(String(a.erstellt||"")));
+  const bar=`<div class="bar"><h2>Ansitz ${S.jj==="alle"?"(alle Jagdjahre)":jjLabel(S.jj)}</h2><span class="grow"></span>
+    <button class="btn btn-primary" data-act="new" data-col="ansitze">Ansitz erfassen</button></div>`;
+  if(!S.ansitze.length)return bar+empty("Noch kein Ansitz dokumentiert.","Ersten Ansitz erfassen","ansitze");
+  if(!rows.length)return bar+`<div class="empty"><p>Kein Ansitz in diesem Jagdjahr.</p></div>`;
+  const ges={};rows.forEach(r=>(r.anblick||[]).forEach(a=>{ges[a.wildart]=(ges[a.wildart]||0)+(Number(a.anzahl)||1);}));
+  const gesTxt=Object.keys(ges).sort((a,b)=>ges[b]-ges[a]).map(k=>ges[k]+" "+k).join(", ");
+  return bar+`<p class="small">${rows.length} Ansitze${gesTxt?", Anblick gesamt: "+esc(gesTxt):""}.</p><div class="tw"><table>
+    <thead><tr><th>Datum</th><th>Zeit</th><th>Jäger</th><th>Stand</th><th>Anblick</th><th class="opt">Wetter</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr class="click" tabindex="0" data-act="edit" data-col="ansitze" data-id="${esc(r.id)}">
+      <td class="num">${fmtDate(r.datum)}</td>
+      <td class="num">${esc(r.beginn||"")}${r.ende?"–"+esc(r.ende):""}</td>
+      <td>${r.jaeger?esc(r.jaeger):'<span class="small">offen</span>'}</td>
+      <td>${esc(r.stand||"")}${r.standort?`<div class="small">${esc(r.standort)}</div>`:""}</td>
+      <td>${(r.anblick||[]).length?esc(anblickKurz(r.anblick)):'<span class="small">kein Anblick</span>'}${r.notiz?`<div class="small">${esc(r.notiz)}</div>`:""}</td>
+      <td class="opt small">${esc(wetterKurz(r))}</td></tr>`).join("")}</tbody>
+  </table></div>`;
+}
 function openForm(col,row,preset){
   const spec=SPEC[col],v=row?strip(row):Object.assign(defaults(col),preset||{});
   let body=spec.map(f=>fieldHTML(f,v[f.k])).join("");
@@ -1112,16 +1265,16 @@ function openForm(col,row,preset){
   openModal(TITLES[col][row?1:0],body,{
     onSave:async()=>{
       let ok=true;
-      spec.forEach(f=>{const el=$("f-"+f.k);const bad=(f.req&&!String(el.value).trim())||(el.validity&&!el.validity.valid);el.closest(".field").classList.toggle("bad",!!bad);if(bad)ok=false;});
+      spec.forEach(f=>{if(f.t==="multi"||f.t==="anblick")return;const el=$("f-"+f.k);const bad=(f.req&&!String(el.value).trim())||(el.validity&&!el.validity.valid);el.closest(".field").classList.toggle("bad",!!bad);if(bad)ok=false;});
       if(ok&&col==="strecke"&&(($("f-wildart").value==="Rehwild")||($("f-wildart").value==="Schwarzwild"))&&Number($("f-anzahl").value)>1){$("f-anzahl").closest(".field").classList.add("bad");toast("Schalenwild: jedes Stück in eine eigene Zeile.");return false;}
       if(!ok){toast("Bitte die markierten Felder prüfen.");return false;}
       const o={};
-      spec.forEach(f=>{const el=$("f-"+f.k);if(f.t==="checkbox")o[f.k]=el.checked;else if(f.t==="number")o[f.k]=el.value===""?null:Number(el.value);else o[f.k]=el.value.trim();});
+      spec.forEach(f=>{const el=$("f-"+f.k);if(f.t==="checkbox")o[f.k]=el.checked;else if(f.t==="multi")o[f.k]=Array.from(el.querySelectorAll("input:checked")).map(x=>x.value);else if(f.t==="anblick")o[f.k]=leseAnblick();else if(f.t==="number")o[f.k]=el.value===""?null:Number(el.value);else o[f.k]=el.value.trim();});
       if(col==="strecke"){if(o.jagdart==="Pirsch")o.ort="";else o.pirsch="";}
       const now=new Date().toISOString();
       if(col!=="revier"&&col!=="behoerde")o.erstellt=(row&&row.erstellt)||now;
       o.geaendert=now;
-      if(col==="strecke")o.erfasstVon=(row&&row.erfasstVon)||S.uid||null;
+      if(col==="strecke"||col==="ansitze")o.erfasstVon=(row&&row.erfasstVon)||S.uid||null;
       if(col==="strecke"&&!o.anzahl)o.anzahl=1;
       if(col==="todos")o.erledigtAm=o.erledigt?((row&&row.erledigtAm)||todayStr()):null;
       await saveRow(col,row?row.id:null,o);
@@ -1159,6 +1312,22 @@ function openForm(col,row,preset){
       $("m-body").appendChild(tb);
       $("e-todo").addEventListener("click",()=>{const n=row.name;closeModal();openForm("todos",null,{ort:n,kategorie:"Reviereinrichtungen",titel:n+": "});});
     }
+  }
+  if(col==="strecke")wetterVerdrahten(!row,"datum","uhrzeit","ort");
+  if(col==="ansitze"){
+    comboize("jaeger",()=>[{label:"",opts:SCHUETZEN}],"bitte wählen");
+    comboize("stand",()=>[{label:"Einrichtungen",opts:uniq(S.einrichtungen.map(e=>e.name))}],"bitte wählen");
+    anblickAufbauen((row&&row.anblick)||[]);
+    if(GEO&&navigator.geolocation){
+      const b=document.createElement("button");b.type="button";b.className="btn btn-small";b.textContent="Aktuellen Standort übernehmen";
+      $("f-standort").closest(".field").appendChild(b);
+      b.addEventListener("click",()=>{b.disabled=true;b.textContent="Standort wird ermittelt";
+        const done=()=>{b.disabled=false;b.textContent="Aktuellen Standort übernehmen";};
+        navigator.geolocation.getCurrentPosition(p=>{$("f-standort").value=p.coords.latitude.toFixed(5)+", "+p.coords.longitude.toFixed(5);$("f-standort").dispatchEvent(new Event("change"));done();},
+          ()=>{toast("Standort nicht verfügbar. Erlaube die Ortung für den Browser.");done();},{enableHighAccuracy:true,timeout:15000});});
+    }
+    $("f-stand").addEventListener("input",()=>{const e=S.einrichtungen.find(x=>norm(x.name)===norm($("f-stand").value));if(e&&e.koordinaten&&!$("f-standort").value)$("f-standort").value=e.koordinaten;});
+    wetterVerdrahten(!row,"datum","beginn","stand","standort");
   }
   if(col==="strecke"){
     const jaUpd=()=>{const pi=$("f-jagdart").value==="Pirsch";$("f-ort").closest(".field").hidden=pi;$("f-pirsch").closest(".field").hidden=!pi;$("f-ort").dispatchEvent(new Event("input"));};
@@ -1213,13 +1382,13 @@ function exportFile(name,data){
   }catch(e){toast("Export nicht möglich.");}
 }
 function exportBackup(){
-  const d={exportiert:new Date().toISOString(),strecke:S.strecke,verkauf:S.verkauf,todos:S.todos,einrichtungen:S.einrichtungen,abschussplan:Object.keys(S.plan).map(k=>S.plan[k]),revier:S.revier,behoerde:S.behoerde,mitglieder:S.mitglieder};
+  const d={exportiert:new Date().toISOString(),strecke:S.strecke,verkauf:S.verkauf,todos:S.todos,einrichtungen:S.einrichtungen,abschussplan:Object.keys(S.plan).map(k=>S.plan[k]),revier:S.revier,behoerde:S.behoerde,ansitze:S.ansitze,mitglieder:S.mitglieder};
   exportFile("Forst3_Sicherung_"+todayStr()+".json",JSON.stringify(d,null,2));
 }
 function exportStrecke(){
   const nr=lfdNr(),rows=streckeSel().sort(cmpStrecke);
-  const data=csv([["Jagdjahr","Lfd. Nr.","Datum","Uhrzeit","Wildart","Klasse","Stück","Gewicht kg","Jagdart","Ort","Pirsch","Erleger","Art","Verwertung","Wildursprungsschein","Bemerkung"]]
-    .concat(rows.map(r=>[jjLabel(jjOf(r.datum)),nr[r.id],fmtDate(r.datum),r.uhrzeit,r.wildart,r.klasse,stk(r),dec(r.gewicht),r.jagdart||"Ansitz",r.ort,r.pirsch,r.erleger,r.art,r.verwertung,r.wus,r.bemerkung])));
+  const data=csv([["Jagdjahr","Lfd. Nr.","Datum","Uhrzeit","Wildart","Klasse","Stück","Gewicht kg","Jagdart","Ort","Pirsch","Erleger","Art","Verwertung","Wildursprungsschein","Bemerkung","Temperatur °C","Wind km/h","Windrichtung","Bewölkung %","Niederschlag mm","Mond"]]
+    .concat(rows.map(r=>[jjLabel(jjOf(r.datum)),nr[r.id],fmtDate(r.datum),r.uhrzeit,r.wildart,r.klasse,stk(r),dec(r.gewicht),r.jagdart||"Ansitz",r.ort,r.pirsch,r.erleger,r.art,r.verwertung,r.wus,r.bemerkung,dec(r.wTemp),r.wWind,r.wWindrichtung,r.wWolken,dec(r.wNiederschlag),r.wMond])));
   exportFile("Streckenliste_Forst3_"+(S.jj==="alle"?"alle":jjLabel(S.jj).replace("/","-"))+".csv",data);
 }
 function exportVerkauf(){
@@ -1242,6 +1411,7 @@ $("view").addEventListener("click",async e=>{
   else if(act==="edit"){const r=findRow(el.dataset.col,el.dataset.id);if(r)openForm(el.dataset.col,r);}
   else if(act==="plan")openPlan();
   else if(act==="notfall")openNotfall();
+  else if(act==="s-reset"){S.sWild=S.sErl=S.sOrt=S.sJagd="";render();}
   else if(act==="edit-revier")openForm("revier",S.revier||{id:"stammdaten"});
   else if(act==="edit-behoerde")openForm("behoerde",S.behoerde||{id:"stammdaten"});
   else if(act==="tfilter"){S.tFilter=el.dataset.v;render();}
@@ -1271,13 +1441,17 @@ $("view").addEventListener("change",async e=>{
     catch(err){toast(errText(err));el.checked=!on;el.disabled=false;}
   }
   else if(el.id==="s-w"){S.sWild=el.value;render();}
+  else if(el.id==="s-e"){S.sErl=el.value;render();}
+  else if(el.id==="s-o"){S.sOrt=el.value;render();}
+  else if(el.id==="s-j"){S.sJagd=el.value;render();}
+  else if(el.id==="e-n"){S.eNutz=el.value;render();}
   else if(el.id==="v-f"){S.vFilter=el.value;render();}
   else if(el.id==="t-k"){S.tKat=el.value;render();}
   else if(el.id==="e-t"){S.eTyp=el.value;render();}
   else if(el.dataset.act==="k-toggle"){const k=el.dataset.ebene;MAPHIDDEN[k]=!el.checked;try{localStorage.setItem("f3-khidden",JSON.stringify(MAPHIDDEN));}catch(e){}if(MAP&&MAPLAYERS[k]){if(el.checked)MAPLAYERS[k].addTo(MAP);else MAP.removeLayer(MAPLAYERS[k]);}}
   else if(el.dataset.act==="k-base"){if(!MAP)return;const b=MAP._base;Object.values(b).forEach(l=>MAP.removeLayer(l));(b[el.value]||b.dop).addTo(MAP);try{localStorage.setItem("f3-kbase",el.value);}catch(e){}}
 });
-$("view").addEventListener("input",e=>{if(e.target.id==="s-q"){S.sQuery=e.target.value;render();}else if(e.target.id==="e-q"){S.eQuery=e.target.value;render();}});
+$("view").addEventListener("input",e=>{if(e.target.id==="e-q"){S.eQuery=e.target.value;render();}});
 
 $("jj").addEventListener("change",e=>{S.jj=e.target.value==="alle"?"alle":Number(e.target.value);render();});
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)location.hash="#"+b.dataset.tab;});
@@ -1313,7 +1487,7 @@ function showLogin(msg){
 }
 function clearData(){
   document.body.classList.remove("k-full");
-  Object.assign(S,{owner:false,gast:false,me:null,mitglieder:[],einrichtungen:[],karte:[],strecke:[],verkauf:[],todos:[],plan:{},revier:null,behoerde:null});
+  Object.assign(S,{owner:false,gast:false,me:null,mitglieder:[],einrichtungen:[],karte:[],strecke:[],verkauf:[],todos:[],plan:{},revier:null,behoerde:null,ansitze:[]});
   $("view").innerHTML="";
 }
 function showGesperrt(){
@@ -1360,7 +1534,7 @@ $("login-form").addEventListener("submit",async e=>{
 /* ---------- Automatische Aktualisierung ----------
    Bei jeder Änderung an dieser Datei APP_BUILD erhöhen. Die App holt regelmäßig die aktuelle Datei vom Server
    (am Zwischenspeicher vorbei) und lädt sich neu, sobald dort ein anderer Stand liegt. Nie während ein Formular offen ist. */
-const APP_BUILD="2026-12-13.2";
+const APP_BUILD="2026-12-14.1";
 let updLauft=false;
 async function pruefeUpdate(){
   if(updLauft||modal||document.visibilityState!=="visible")return;
