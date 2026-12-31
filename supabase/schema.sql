@@ -358,3 +358,34 @@ create policy "ansitze loeschen" on public.ansitze for delete using (public.ist_
 -- Wetterquelle (DWD-Station bzw. Hand-Korrektur)
 alter table public.strecke add column if not exists w_quelle text;
 alter table public.ansitze add column if not exists w_quelle text;
+
+-- ---------- Wildbret-Rechnungen ----------
+alter table public.verkauf
+  add column if not exists rechnung_nr text,
+  add column if not exists rechnung_datum date,
+  add column if not exists rechnung_an text;
+create index if not exists verkauf_rechnung_nr on public.verkauf (rechnung_nr);
+
+create table if not exists public.rechnung_daten (
+  id            text primary key default 'stammdaten',
+  vorname       text,
+  nachname      text,
+  titel         text,
+  adresse       text,
+  ort           text,
+  email         text,
+  telefon       text,
+  kontoinhaber  text,
+  bank          text,
+  iban          text,
+  bic           text,
+  steuernr      text,
+  steuerhinweis text,
+  zahlungsziel  integer default 14,
+  geaendert     timestamptz default now()
+);
+alter table public.rechnung_daten enable row level security;
+revoke all on public.rechnung_daten from anon;
+grant select, insert, update, delete on public.rechnung_daten to authenticated;
+drop policy if exists "rechnung_daten admin" on public.rechnung_daten;
+create policy "rechnung_daten admin" on public.rechnung_daten for all using (public.ist_admin()) with check (public.ist_admin());
