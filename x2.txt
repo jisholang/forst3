@@ -1,0 +1,178 @@
+      <thead><tr><th>Klasse</th><th class="num">Soll</th>${years.map(y=>`<th class="num opt${y===S.jj?" cur":""}">${jjKurz(y)}</th>`).join("")}<th class="num">Ist</th><th class="num">Rest</th><th class="num">${both?"Grenze":"Spanne"}</th><th></th></tr></thead>
+      <tbody>${REH.map(k=>row(k,k==="Weibliches Rehwild"?"Geißen/Schmalrehe":k,Number(soll[k])||0)).join("")}${other.length?row(null,"ohne Klasse",0):""}</tbody>
+      <tfoot><tr><td>Summe</td><td class="num">${sollSum||"–"}</td>${years.map(y=>`<td class="num opt${y===S.jj?" cur":""}">${y>heute?"":REH.reduce((a,k)=>a+yv(k,y),0)+sum(other.filter(r=>jjOf(r.datum)===y),stk)}</td>`).join("")}<td class="num">${istSum}</td><td class="num">${sollSum&&istSum<=sollSum?sollSum-istSum:""}</td><td></td><td></td></tr></tfoot>
+    </table></div>
+    <p class="small">Verbiss laut forstlichem Gutachten${p&&p.gutachtenJahr?" "+esc(p.gutachtenJahr):""}: ${esc(verbiss)}. ${regel}</p>
+    ${uebJ.length?`<p class="small">${uebJ.map(jjLabel).join(", ")}: Zahlen laut ${esc((p&&p.uebertragQuelle)||"Behörde")}, nicht aus der Streckenliste.</p>`:""}
+    ${nichtAnr.length?`<p class="small"><span class="chip signal">${nichtAnr.length} nicht anrechenbar</span> Kitze vor dem 01.09. erlegt zählen nicht auf den Abschuss.</p>`:""}
+    ${leer.length?`<p class="small"><span class="chip signal">unvollständig</span> Für ${leer.map(jjLabel).join(", ")} ist kein Rehwild erfasst.</p>`:""}
+    ${hasSoll?"":`<p class="small">Trag die Soll-Zahlen aus deinem bestätigten Abschussplan ein.</p>`}
+  </section>`;
+}
+
+/* Freitext mit Überschriften („Text:“ allein in einer Zeile), Links und anklickbaren Telefonnummern */
+function linkify(t){
+  return String(t).split(/(https?:\/\/[^\s]+)/).map((part,i)=>{
+    if(i%2){const u=part.replace(/[.,;)]+$/,""),rest=part.slice(u.length);return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/,"").replace(/\/$/,""))}</a>${esc(rest)}`;}
+    return esc(part).replace(/(^|[^\w.#])(\+?\d[\d\-\/]*\d)(?![\w.])/g,(m,pre,num)=>num.replace(/\D/g,"").length>=3?`${pre}<a href="tel:${num.replace(/[^\d+]/g,"")}">${num}</a>`:m);
+  }).join("");
+}
+function infoHTML(t){
+  let out="",para=[];
+  const flush=()=>{if(para.length)out+=`<p>${para.join("<br>")}</p>`;para=[];};
+  String(t||"").replace(/\r/g,"").split("\n").forEach(l=>{
+    const x=l.trim();
+    if(!x){flush();return;}
+    if(/:$/.test(x)&&x.length<60){flush();out+=`<h3>${esc(x.slice(0,-1))}</h3>`;return;}
+    para.push(linkify(x));
+  });
+  flush();return out;
+}
+function revierBlock(){
+  const r=S.revier||{};
+  const rows=[["Revier",r.name],["Geogr. Zugehörigkeit",r.geo],["Hegegemeinschaft",r.hegegemeinschaft],["Fläche",r.flaeche]].filter(x=>x[1]);
+  return `<section class="panel"><div class="panel-head"><h2>Revier-Informationen</h2>${S.owner?`<button class="btn" data-act="edit-revier">Bearbeiten</button>`:""}</div>
+    ${rows.length?`<dl class="dl">${rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("")}</dl>`:""}
+    ${r.infos?`<div class="infos">${infoHTML(r.infos)}</div>`:(rows.length?"":`<p class="muted">Noch keine Revier-Informationen eingetragen.</p>`)}
+  </section>`;
+}
+function behoerdeBlock(){
+  if(!S.owner)return "";
+  const b=S.behoerde||{};
+  const rows=[["Jagdbehörde",b.behoerde],["Ansprechpartnerin",b.ansprech],["Telefon",b.telefon],["E-Mail",b.email],["Aktenzeichen",b.az],["Lfd. Nr. Revierliste",b.nr],["Pächter seit",fmtDate(b.pachtSeit)]].filter(x=>x[1]);
+  return `<section class="panel"><div class="panel-head"><h2>Behörde</h2><button class="btn" data-act="edit-behoerde">Bearbeiten</button></div>
+    ${rows.length?`<dl class="dl">${rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${x[0]==="Telefon"?`<a href="tel:${esc(String(x[1]).replace(/[^\d+]/g,""))}">${esc(x[1])}</a>`:x[0]==="E-Mail"?`<a href="mailto:${esc(x[1])}">${esc(x[1])}</a>`:esc(x[1])}</dd>`).join("")}</dl>`:`<p class="muted">Noch keine Behördendaten eingetragen.</p>`}
+    <p class="small">Nur für Admins sichtbar.</p>
+  </section>`;
+}
+/* ---------- Notfall ---------- */
+function gms(v,pos,neg){const a=Math.abs(v),g=Math.floor(a),mf=(a-g)*60,m=Math.floor(mf),sec=(mf-m)*60;return `${g}° ${m}′ ${sec.toFixed(1).replace(".",",")}″ ${v>=0?pos:neg}`;}
+function distM(a,b,c,d){const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R;}
+function naechsterPunkt(lat,lon){
+  let best=null;
+  (S.karte||[]).forEach(f=>{
+    if(!f.gueltig||f.lat==null||f.lon==null||(f.ebene!=="Kanzel"&&f.ebene!=="Kirrung"&&f.ebene!=="DJ Stand"))return;
+    const fid=f.qf_fid!=null?f.qf_fid:f.qfFid;
+    const e=f.ebene==="Kanzel"?S.einrichtungen.find(x=>x.qfFid!=null&&String(x.qfFid)===String(fid)):null;
+    const nm=f.ebene==="DJ Stand"?("Drückjagdstand"+(djNr(f)?" Nr. "+djNr(f):"")):(e?e.name:f.name);
+    if(!nm)return;
+    const dd=distM(lat,lon,f.lat,f.lon);
+    if(!best||dd<best.d)best={n:nm,d:dd};
+  });
+  return best;
+}
+function openNotfall(){
+  const body=`<div class="nf">
+    <div class="nf-call"><a class="nf-112" href="tel:112">112 anrufen<br><small>Rettung und Feuerwehr</small></a><a class="nf-110" href="tel:110">110<br><small>Polizei</small></a></div>
+    <div class="nf-pos" id="nf-pos"><span class="small">Standort wird ermittelt …</span></div>
+    <div class="nf-act">
+      <button type="button" class="btn btn-primary" id="nf-send" disabled>Standort senden</button>
+      <a class="btn" id="nf-w3w" href="https://what3words.com/" target="_blank" rel="noopener">what3words öffnen</a>
+      <button type="button" class="btn" id="nf-copy" disabled>Koordinaten kopieren</button>
+      <button type="button" class="btn" id="nf-neu">Standort neu ermitteln</button>
+    </div>
+    <p class="small">In what3words auf das Standort-Symbol tippen, dann erscheinen die drei Wörter für deinen Platz.</p>
+    <div><b>Das sagst du der Leitstelle:</b>
+      <ol><li><b>Wo</b> ist es passiert? Koordinaten von oben vorlesen, dazu nächster Hochsitz oder Weg.</li>
+      <li><b>Was</b> ist passiert? Zum Beispiel Schussverletzung, Sturz vom Hochsitz, Wildunfall.</li>
+      <li><b>Wie viele</b> Verletzte?</li>
+      <li><b>Welche</b> Verletzungen?</li>
+      <li><b>Warten</b> auf Rückfragen. Nicht selbst auflegen.</li></ol></div>
+    <p class="small">Danach die Rettungskräfte einweisen lassen, zum Beispiel an der nächsten Straße oder Forststraße.</p>
+  </div>`;
+  openModal("Notfall",body,{onSave:async()=>true,onDelete:null});
+  $("m-save").textContent="Schließen";
+  let pos=null;
+  const txt=()=>{if(!pos)return "";const la=pos.lat.toFixed(5),lo=pos.lon.toFixed(5),np=naechsterPunkt(pos.lat,pos.lon);
+    return `NOTFALL im Revier Forst 3${S.me&&S.me.name&&!S.gast?" ("+S.me.name+")":""}. Mein Standort: ${la}, ${lo} (Genauigkeit ca. ${Math.round(pos.acc)} m)${np&&np.d<1500?", nahe "+np.n+" ("+Math.round(np.d)+" m)":""}. Karte: https://maps.google.com/?q=${la},${lo}`;};
+  const show=()=>{
+    const np=naechsterPunkt(pos.lat,pos.lon);
+    $("nf-pos").innerHTML=`<span class="small">Dein Standort (Breite, Länge)</span>
+      <div class="big">${pos.lat.toFixed(5).replace(".",",")}  ${pos.lon.toFixed(5).replace(".",",")}</div>
+      <div class="small">${esc(gms(pos.lat,"N","S"))} · ${esc(gms(pos.lon,"O","W"))} · Genauigkeit ca. ${Math.round(pos.acc)} m</div>
+      ${np&&np.d<1500?`<div class="small">Nächster Punkt im Revier: <b>${esc(np.n)}</b>, ca. ${Math.round(np.d)} m</div>`:""}`;
+    $("nf-send").disabled=false;$("nf-copy").disabled=false;
+  };
+  const orten=()=>{
+    if(!navigator.geolocation){$("nf-pos").innerHTML='<span class="small">Dieses Gerät liefert keinen Standort.</span>';return;}
+    $("nf-pos").innerHTML='<span class="small">Standort wird ermittelt …</span>';
+    navigator.geolocation.getCurrentPosition(p=>{pos={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};if($("nf-pos"))show();},
+      err=>{if($("nf-pos"))$("nf-pos").innerHTML=`<span class="small">Standort nicht verfügbar${err&&err.code===1?": Ortung für den Browser in den Einstellungen erlauben (Datenschutz, Ortungsdienste, Safari-Websites).":"."} Trotzdem 112 anrufen und Lage beschreiben.</span>`;},
+      {enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  };
+  $("nf-neu").addEventListener("click",orten);
+  $("nf-send").addEventListener("click",async()=>{
+    const t=txt();if(!t)return;
+    if(navigator.share){try{await navigator.share({title:"Notfall Revier Forst 3",text:t});return;}catch(e){if(e&&e.name==="AbortError")return;}}
+    location.href="sms:?&body="+encodeURIComponent(t);
+  });
+  $("nf-copy").addEventListener("click",async()=>{
+    if(!pos)return;const t=pos.lat.toFixed(5)+", "+pos.lon.toFixed(5);
+    try{await navigator.clipboard.writeText(t);toast("Koordinaten kopiert.");}catch(e){toast(t);}
+  });
+  orten();
+}
+function vorgabenBlock(){
+  return `<section class="panel"><h2>Vorgaben Streckenliste</h2>
+    <ul class="rules">
+      <li>Streckenliste A und B nach amtlichem Muster führen, inklusive Fallwild (§ 16 Abs. 2 AVBayJG).</li>
+      <li>Jedes Stück und jedes Fallwild in einer eigenen Zeile, mit Datum und Gewicht.</li>
+      <li>Bei Fallwild die Ursache in den Bemerkungen angeben, zum Beispiel Verkehrsunfall.</li>
+      <li>Summenzeilen je Geschlecht ausfüllen, nicht als Gesamtsumme aller Stücke.</li>
+      <li>Kitze, die vor dem 01.09. angefallen sind, zählen nicht auf den Abschuss.</li>
+      <li>Seite 1: Reviername, geographische Zugehörigkeit, lfd. Nr. und Angaben zur Wildfleischvermarktung.</li>
+      <li>Liste mit Datum und Unterschrift abschließen. Das Landratsamt fordert sie zur Hegeschau an.</li>
+    </ul>
+    <p class="small">Formulare: jagd-bayern.de unter Formulare, Abschusspläne, Streckenliste A und B.</p>
+  </section>`;
+}
+
+function vStrecke(){
+  const nr=lfdNr();
+  let rows=streckeSel();
+  const standOf=r=>r.jagdart==="Pirsch"?"Pirsch":(r.ort||"");
+  const wildOpts=uniq(rows.map(r=>r.wildart)),erlOpts=uniq(rows.map(r=>r.erleger)),ortOpts=uniq(rows.map(standOf)),jagdOpts=uniq(rows.map(r=>r.jagdart||"Ansitz"));
+  if(S.sWild)rows=rows.filter(r=>r.wildart===S.sWild);
+  if(S.sErl)rows=rows.filter(r=>S.sErl==="__offen"?!r.erleger:r.erleger===S.sErl);
+  if(S.sOrt)rows=rows.filter(r=>standOf(r)===S.sOrt);
+  if(S.sJagd)rows=rows.filter(r=>(r.jagdart||"Ansitz")===S.sJagd);
+  rows.sort((a,b)=>cmpStrecke(b,a));
+  const sel=(id,lab,all,opts,cur,extra)=>`<select id="${id}" aria-label="${lab}"><option value="">${all}</option>${extra||""}${opts.map(w=>`<option${w===cur?" selected":""}>${esc(w)}</option>`).join("")}</select>`;
+  const aktiv=S.sWild||S.sErl||S.sOrt||S.sJagd;
+  const bar=`<div class="bar"><h2>Streckenliste ${S.jj==="alle"?"(alle Jagdjahre)":jjLabel(S.jj)}</h2>
+    ${sel("s-w","Wildart filtern","Alle Wildarten",wildOpts,S.sWild)}
+    ${sel("s-e","Erleger filtern","Alle Erleger",erlOpts,S.sErl,`<option value="__offen"${S.sErl==="__offen"?" selected":""}>Erleger offen</option>`)}
+    ${sel("s-o","Stand filtern","Alle Stände",ortOpts,S.sOrt)}
+    ${sel("s-j","Jagdart filtern","Alle Jagdarten",jagdOpts,S.sJagd)}
+    ${aktiv?`<button class="btn" data-act="s-reset">Filter zurücksetzen</button>`:""}
+    <button class="btn" data-act="export-strecke">CSV-Export</button>
+    <button class="btn btn-primary" data-act="new" data-col="strecke">Strecke erfassen</button></div>`;
+  if(!S.strecke.length)return bar+empty("Noch keine Strecke erfasst.","Ersten Eintrag erfassen","strecke");
+  if(!rows.length)return bar+`<div class="empty"><p>Keine Einträge für diese Auswahl.</p></div>`;
+  return bar+`<p class="small">Laut Landratsamt: jedes Stück in eigener Zeile, Fallwild mit Ursache in der Bemerkung, Kitze vor dem 01.09. nicht anrechenbar.</p><div class="tw"><table>
+    <thead><tr><th>Nr.</th><th>Datum</th><th>Wildart / Klasse</th><th>Erleger</th><th>Stand</th><th>Jagdart</th><th>Art</th><th class="num">Stk</th><th class="num">kg</th><th class="opt">Verwertung</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr class="click" tabindex="0" data-act="edit" data-col="strecke" data-id="${esc(r.id)}">
+      <td class="nr">${nr[r.id]||""}</td>
+      <td class="num">${fmtDate(r.datum)}${r.uhrzeit?`<div class="small">${esc(r.uhrzeit)}</div>`:""}</td>
+      <td><span class="wa">${esc(r.wildart)}</span>${r.klasse?`<div class="small">${esc(r.klasse)}</div>`:""}</td>
+      <td>${r.erleger?esc(r.erleger):`<span class="small">offen</span>`}</td>
+      <td>${r.jagdart==="Pirsch"?esc(r.pirsch||r.ort||""):esc(r.ort||"")}</td>
+      <td>${esc(r.jagdart||"")}</td>
+      <td>${artWarn(r)?`<span class="chip signal">${esc(r.art)}</span>`:`<span class="chip">${esc(r.art||"Erlegt")}</span>`}</td>
+      <td class="num">${stk(r)}</td>
+      <td class="num">${r.gewicht!=null&&r.gewicht!==""?nf1.format(r.gewicht):""}</td>
+      <td class="opt">${r.verwertung&&r.verwertung!=="offen"?esc(r.verwertung):`<span class="small">offen</span>`}</td>
+    </tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td colspan="2">${rows.length} Einträge</td><td></td><td></td><td></td><td></td><td class="num">${sum(rows,stk)}</td><td class="num">${nf1.format(sum(rows,r=>r.gewicht))}</td><td class="opt"></td></tr></tfoot>
+  </table></div>`;
+}
+
+function vVerkauf(){
+  let rows=verkaufSel();
+  if(S.vFilter==="offen")rows=rows.filter(r=>!r.bezahlt);
+  if(S.vFilter==="bezahlt")rows=rows.filter(r=>r.bezahlt);
+  rows.sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  const bar=`<div class="bar"><h2>Wildbretverkauf ${S.jj==="alle"?"(alle Jagdjahre)":jjLabel(S.jj)}</h2>
+    <select id="v-f" aria-label="Zahlstatus filtern">${[["alle","Alle Verkäufe"],["offen","Nur unbezahlt"],["bezahlt","Nur bezahlt"]].map(o=>`<option value="${o[0]}"${o[0]===S.vFilter?" selected":""}>${o[1]}</option>`).join("")}</select>
+    <button class="btn" data-act="export-verkauf">CSV-Export</button>
+    <button class="btn" data-act="rechnung-daten">Rechnungsdaten</button>
