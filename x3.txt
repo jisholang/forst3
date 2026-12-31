@@ -1,0 +1,177 @@
+    <button class="btn btn-primary" data-act="new" data-col="verkauf">Verkauf erfassen</button></div>`;
+  if(!S.verkauf.length)return bar+empty("Noch keine Verkäufe erfasst.","Ersten Verkauf erfassen","verkauf");
+  if(!rows.length)return bar+`<div class="empty"><p>Keine Verkäufe für diese Auswahl.</p></div>`;
+  const byId={};S.strecke.forEach(r=>{byId[r.id]=r;});
+  return bar+`<div class="tw"><table>
+    <thead><tr><th>Datum</th><th>Käufer</th><th>Ware</th><th class="num">kg</th><th class="num opt">EUR/kg</th><th class="num">Betrag</th><th class="opt">Zahlung</th><th>Status</th><th>Rechnung</th></tr></thead>
+    <tbody>${rows.map(r=>{const s=r.streckeId&&byId[r.streckeId];return `<tr class="click" tabindex="0" data-act="edit" data-col="verkauf" data-id="${esc(r.id)}">
+      <td class="num">${fmtDate(r.datum)}</td>
+      <td class="wa">${esc(r.kaeufer)}</td>
+      <td>${esc(r.wildart)}${r.ware?`<div class="small">${esc(r.ware)}</div>`:""}${s?`<div class="small">Strecke ${fmtDate(s.datum)}</div>`:""}</td>
+      <td class="num">${r.gewicht!=null&&r.gewicht!==""?nf2.format(r.gewicht):""}</td>
+      <td class="num opt">${r.preisKg!=null&&r.preisKg!==""?nf2.format(r.preisKg):""}</td>
+      <td class="num"><strong>${r.betrag!=null&&r.betrag!==""?eur.format(r.betrag):""}</strong></td>
+      <td class="opt">${esc(r.zahlungsart)}</td>
+      <td><button class="chip ${r.bezahlt?"ok":"signal"}" data-act="toggle-paid" data-id="${esc(r.id)}" title="Zahlstatus umschalten">${r.bezahlt?"bezahlt":"offen"}</button></td>
+      <td>${r.rechnungNr?`<button class="chip plain" data-act="rechnung-zeigen" data-nr="${esc(r.rechnungNr)}" title="Rechnung ansehen und drucken">${esc(r.rechnungNr)}</button>`:`<button class="chip" data-act="rechnung-neu" data-id="${esc(r.id)}" title="Rechnung erstellen">Rechnung</button>`}</td>
+    </tr>`;}).join("")}</tbody>
+    <tfoot><tr><td colspan="3">${rows.length} Verkäufe</td><td class="num">${nf2.format(sum(rows,r=>r.gewicht))}</td><td class="opt"></td><td class="num">${eur.format(sum(rows,r=>r.betrag))}</td><td class="opt"></td><td></td></tr></tfoot>
+  </table></div>`;
+}
+
+function todoItem(x){
+  const d=x.erledigt?null:dueInfo(x.faellig);
+  return `<div class="todo${x.erledigt?" done":""}${x.prio==="hoch"&&!x.erledigt?" prio-hoch":""}">
+    <input type="checkbox" id="td-${esc(x.id)}" data-act="toggle-todo" data-id="${esc(x.id)}"${x.erledigt?" checked":""} aria-label="${esc(x.titel)} als erledigt markieren">
+    <div class="t-body" data-act="edit" data-col="todos" data-id="${esc(x.id)}" tabindex="0">
+      <span class="t-title">${esc(x.titel)}</span>
+      <span class="t-meta">${d?`<span class="chip ${d.cls}">${esc(d.txt)}</span>`:""}${x.erledigt&&x.erledigtAm?`<span class="chip ok">erledigt ${fmtDate(x.erledigtAm)}</span>`:""}<span class="chip plain">${esc(x.kategorie||"Sonstiges")}</span>${x.prio==="hoch"?`<span class="chip signal">hohe Priorität</span>`:""}${x.ort?`<span class="small">${esc(x.ort)}</span>`:""}</span>
+      ${x.notiz?`<span class="t-note">${esc(x.notiz)}</span>`:""}
+    </div></div>`;
+}
+
+function vAufgaben(){
+  const t=todayStr();
+  let list=S.todos.slice();
+  if(S.tKat)list=list.filter(x=>(x.kategorie||"Sonstiges")===S.tKat);
+  const bar=`<div class="bar"><h2>To-dos</h2>
+    <div class="seg" role="group" aria-label="Status">${[["offen","Offen"],["erledigt","Erledigt"],["alle","Alle"]].map(o=>`<button data-act="tfilter" data-v="${o[0]}" aria-pressed="${S.tFilter===o[0]}">${o[1]}</button>`).join("")}</div>
+    <select id="t-k" aria-label="Kategorie filtern"><option value="">Alle Kategorien</option>${KATEGORIEN.map(k=>`<option${k===S.tKat?" selected":""}>${esc(k)}</option>`).join("")}</select>
+    <button class="btn btn-primary" data-act="new" data-col="todos">Aufgabe anlegen</button></div>`;
+  if(!S.todos.length)return bar+empty("Noch keine Aufgaben angelegt.","Erste Aufgabe anlegen","todos");
+  const byDue=(a,b)=>(a.faellig||"9999").localeCompare(b.faellig||"9999")||PRIO.indexOf(a.prio)-PRIO.indexOf(b.prio);
+  let html="";
+  const grp=(title,items,cls)=>items.length?`<section class="tgroup"><h3${cls?` class="${cls}"`:""}>${title} (${items.length})</h3>${items.map(todoItem).join("")}</section>`:"";
+  if(S.tFilter!=="erledigt"){
+    const open=list.filter(x=>!x.erledigt).sort(byDue);
+    html+=grp("Überfällig",open.filter(x=>x.faellig&&x.faellig<t),"signal");
+    html+=grp("Heute",open.filter(x=>x.faellig===t),"signal");
+    html+=grp("Nächste 7 Tage",open.filter(x=>x.faellig&&x.faellig>t&&days(t,x.faellig)<=7));
+    html+=grp("Später",open.filter(x=>x.faellig&&days(t,x.faellig)>7));
+    html+=grp("Ohne Termin",open.filter(x=>!x.faellig));
+  }
+  if(S.tFilter!=="offen"){
+    const done=list.filter(x=>x.erledigt).sort((a,b)=>(b.erledigtAm||"").localeCompare(a.erledigtAm||""));
+    html+=grp("Erledigt",done);
+  }
+  return bar+(html||`<div class="empty"><p>Nichts in dieser Auswahl.</p></div>`);
+}
+
+function empty(msg,btn,col){if(col==="verkauf"&&!S.owner)return `<div class="empty"><p>${esc(msg)}</p></div>`;return `<div class="empty"><p>${esc(msg)}</p><button class="btn btn-primary" data-act="new" data-col="${col}">${esc(btn)}</button></div>`;}
+
+const norm=x=>String(x||"").toLowerCase().replace(/[\s\-_.]+/g,"");
+function eStats(name){const n=norm(name);const l=S.strecke.filter(r=>norm(r.ort)===n&&stk(r));return {jj:sum(l.filter(inJJ),stk),ges:sum(l,stk),last:l.map(r=>r.datum).sort().pop()||""};}
+function zChip(z){z=z||"gut";const c=(z==="reparaturbedürftig"||z==="gesperrt")?"signal":z==="gut"?"ok":"plain";return `<span class="chip ${c}">${esc(z)}</span>`;}
+function mapLink(k){const m=String(k||"").match(/(-?\d+(?:\.\d+)?)\s*[,;]?\s+(-?\d+(?:\.\d+)?)|(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);if(!m)return "";const a=m[1]||m[3],b=m[2]||m[4];return "https://www.google.com/maps/search/?api=1&query="+a+","+b;}
+function vEinrichtungen(){
+  let rows=S.einrichtungen.slice();
+  const typs=uniq(rows.map(e=>e.typ));
+  if(S.eTyp)rows=rows.filter(e=>(e.typ||"")===S.eTyp);
+  if(S.eNutz)rows=rows.filter(e=>(e.nutzung||[]).indexOf(S.eNutz)>=0);
+  if(S.eQuery){const q=S.eQuery.toLowerCase();rows=rows.filter(e=>[e.name,e.typ,e.lage,e.bemerkung,e.zustand].join(" ").toLowerCase().indexOf(q)>=0);}
+  rows.sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"de"));
+  const bar=`<div class="bar"><h2>Einrichtungen</h2>
+    <input type="search" id="e-q" class="grow" placeholder="Suchen: Name, Lage, Bemerkung" value="${esc(S.eQuery)}" aria-label="Einrichtungen durchsuchen">
+    <select id="e-t" aria-label="Typ filtern"><option value="">Alle Typen</option>${typs.map(t=>`<option${t===S.eTyp?" selected":""}>${esc(t)}</option>`).join("")}</select>
+    <select id="e-n" aria-label="Nutzungsart filtern"><option value="">Alle Nutzungsarten</option>${NUTZUNG.map(t=>`<option${t===S.eNutz?" selected":""}>${esc(t)}</option>`).join("")}</select>
+    <button class="btn btn-primary" data-act="new" data-col="einrichtungen">Einrichtung anlegen</button></div>`;
+  const tipp=`<p class="small">Neue Einrichtungen kannst du auch beim Erfassen einer Strecke oder eines To-dos anlegen: neuen Ort eintippen und „als neue Einrichtung speichern“ anhaken.</p>`;
+  if(!S.einrichtungen.length)return bar+empty("Noch keine Einrichtungen erfasst.","Erste Einrichtung anlegen","einrichtungen")+tipp;
+  if(!rows.length)return bar+`<div class="empty"><p>Keine Einrichtungen für diese Auswahl.</p></div>`;
+  const jjH=S.jj==="alle"?"Strecke":"Strecke "+jjKurz(S.jj);
+  return bar+`<div class="tw"><table>
+    <thead><tr><th>Einrichtung</th><th>Typ</th><th>Nutzungsart</th><th>Zustand</th><th class="num opt">Kontrolle</th><th class="num">${jjH}</th><th class="num opt">Zuletzt</th><th class="opt">Karte</th></tr></thead>
+    <tbody>${rows.map(e=>{const st=eStats(e.name),ml=mapLink(e.koordinaten);return `<tr class="click" tabindex="0" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}">
+      <td><span class="wa">${esc(e.name)}</span>${e.lage?`<div class="small">${esc(e.lage)}</div>`:""}</td>
+      <td>${e.typ?esc(e.typ):'<span class="small">offen</span>'}</td>
+      <td>${(e.nutzung||[]).length?(e.nutzung||[]).map(n=>`<span class="chip">${esc(n)}</span>`).join(" "):'<span class="small">offen</span>'}</td>
+      <td>${zChip(e.zustand)}</td>
+      <td class="num opt">${fmtDate(e.kontrolle)}</td>
+      <td class="num">${st.jj||""}</td>
+      <td class="num opt">${fmtDate(st.last)}</td>
+      <td class="opt">${e.qfFehlt?'<span class="chip signal">in QField gelöscht</span>':""}${ml?`<a href="${ml}" target="_blank" rel="noopener">Karte</a>`:""}</td></tr>`;}).join("")}</tbody>
+    <tfoot><tr><td colspan="4">${rows.length} Einrichtungen</td><td class="opt"></td><td class="num">${rows.reduce((a,e)=>a+eStats(e.name).jj,0)}</td><td class="opt"></td><td class="opt"></td></tr></tfoot>
+  </table></div>${(()=>{const pl=S.strecke.filter(r=>r.jagdart==="Pirsch"&&inJJ(r));const n=sum(pl,stk);return n?`<p class="small">Auf der Pirsch erlegt${S.jj==="alle"?"":" im Jagdjahr "+jjLabel(S.jj)}: ${n} Stück (keiner Einrichtung zugeordnet).</p>`:"";})()}${tipp}`;
+}
+const K_STYLE={"Kanzel":{c:"#3d5838"},"Kirrung":{c:"#bf5418"},"DJ Stand":{c:"#8a2b2b"},"Jagdgrenze":{c:"#c0392b",line:true,w:3},"Pirschwege":{c:"#2c5aa0",line:true,w:3,dash:"6 6"}};
+let MAP=null,MAPLAYERS={};
+/* Anmeldung mit Benutzername (z. B. „Gast“) statt E-Mail: intern Benutzername@BENUTZER_DOMAIN */
+const BENUTZER_DOMAIN="forst3.invalid";
+/* Ebenen-Sichtbarkeit pro Gerät merken; Drückjagdstände sind standardmäßig ausgeblendet */
+let MAPHIDDEN={"DJ Stand":true};try{const h=localStorage.getItem("f3-khidden");if(h)MAPHIDDEN=JSON.parse(h)||MAPHIDDEN;}catch(e){}
+const K_LABEL={"DJ Stand":"Drückjagdstände","Kanzel":"Kanzeln/Sitze"};
+const kLabel=e=>K_LABEL[e]||e;
+function djNr(f){const n=(f.props||{}).Nummer;return n===null||n===undefined||n===""?"":String(n);}
+function kFeatByName(name){const n=norm(name);return S.einrichtungen.find(e=>norm(e.name)===n||(e.qfName&&norm(e.qfName)===n));}
+function vKarte(){
+  const ebenen=uniq(S.karte.map(f=>f.ebene));
+  const std=S.karteStand?new Date(S.karteStand).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"";
+  if(!S.karte.length)return `<div class="bar"><h2>Revierkarte</h2></div><div class="empty"><p>Noch keine Kartendaten. Der Abgleich mit QFieldCloud läuft stündlich über GitHub, sobald er eingerichtet ist.</p></div>`;
+  const ung=S.karte.filter(f=>!f.gueltig).length;
+  return `${S.gast?`<button type="button" class="btn-notfall" data-act="notfall">NOTFALL <small>112 · Standort · senden</small></button>`:""}<div class="bar"><h2>Revierkarte</h2><span class="small">Stand QField: ${esc(std)}${ung?", "+ung+" Objekte mit ungültiger Lage ausgeblendet":""}</span></div>
+  <div id="kwrap"><div class="k-legend">${ebenen.map(e=>{const st=K_STYLE[e]||{c:"#666"};return `<label><input type="checkbox" data-act="k-toggle" data-ebene="${esc(e)}"${MAPHIDDEN[e]?"":" checked"}>${st.line?`<span class="k-line" style="border-color:${st.c}"></span>`:`<span class="k-dot" style="background:${st.c}"></span>`}${esc(kLabel(e))} (${S.karte.filter(f=>f.ebene===e&&f.gueltig).length})</label>`;}).join("")}
+    <span style="margin-left:auto"></span>${[["dop","Luftbild Bayern"],["topo","Topographische Karte"],["osm","OpenStreetMap"]].map(b=>`<label><input type="radio" name="k-base" value="${b[0]}" data-act="k-base"${b[0]===kBase()?" checked":""}>${b[1]}</label>`).join("")}</div>
+  <div id="karte"></div></div>`;
+}
+function kBase(){let v="dop";try{v=localStorage.getItem("f3-kbase")||"dop";}catch(e){}return ["dop","topo","osm"].includes(v)?v:"dop";}
+function mountMap(){
+  const el=$("karte");if(!el||!window.L)return;
+  /* Amtliche Karten: WMTS Geobasisdaten Bayern (kostenfrei, Quellenvermerk Pflicht), Kachelsatz smerc = EPSG:3857 */
+  const BY="&copy; Bayerische Vermessungsverwaltung (<a href=\"https://www.geodaten.bayern.de\" target=\"_blank\" rel=\"noopener\">www.geodaten.bayern.de</a>)";
+  const by=l=>L.tileLayer("https://wmtsod{s}.bayernwolke.de/wmts/"+l+"/smerc/{z}/{x}/{y}",{subdomains:"123456789",maxZoom:20,maxNativeZoom:19,attribution:BY});
+  const base={
+    dop:by("by_dop"),
+    topo:by("by_amtl_karte"),
+    osm:L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,maxNativeZoom:19,attribution:"&copy; OpenStreetMap-Mitwirkende"})
+  };
+  MAP=L.map(el,{layers:[base[kBase()]]});MAP._base=base;MAPLAYERS={};
+  const groups={};
+  S.karte.filter(f=>f.gueltig).forEach(f=>{
+    const st=K_STYLE[f.ebene]||{c:"#666"};
+    const g=groups[f.ebene]=groups[f.ebene]||L.featureGroup();
+    let lyr;
+    if(st.line)lyr=L.geoJSON(f.geom,{style:{color:st.c,weight:st.w||3,dashArray:st.dash||null,opacity:.9}});
+    else if(f.ebene==="DJ Stand")lyr=L.marker([f.lat,f.lon],{icon:L.divIcon({className:"k-dj",html:esc(djNr(f)||"•"),iconSize:[24,24],iconAnchor:[12,12]})});
+    else lyr=L.circleMarker([f.lat,f.lon],{radius:7,color:"#fff",weight:2,fillColor:st.c,fillOpacity:.95});
+    const isDJ=f.ebene==="DJ Stand";
+    const fid=f.qf_fid!=null?f.qf_fid:f.qfFid;
+    const e=f.ebene==="Kanzel"?(S.einrichtungen.find(x=>x.qfFid!=null&&String(x.qfFid)===String(fid))||(f.name?kFeatByName(f.name):null)):null;
+    const nm=e?e.name:f.name;
+    const p=f.props||{};
+    const LBL={Stand:"Art",Wichtig:"Wichtig",gesehen:"Gesehen","Schütze":"Schütze",Erlegt:"Erlegt",Zustand:"Zustand","Bestückt":"Bestückt",Angenommen:"Angenommen"};
+    const extra=Object.keys(p).filter(k=>!/^(name|Name|fid|fid_1|Nummer)$/.test(k)&&p[k]!==null&&String(p[k]).trim()!=="").map(k=>`<span class="small">${esc(LBL[k]||k)}: ${esc(String(p[k]).trim())}</span>`).join("");
+    const titel=isDJ?("Drückjagdstand"+(djNr(f)?" Nr. "+djNr(f):"")):(nm||f.ebene);
+    lyr.bindPopup(`<div class="k-pop"><b>${esc(titel)}</b><span class="small">${esc(kLabel(f.ebene))}${e&&!S.gast&&f.name&&norm(f.name)!==norm(e.name)?" · in QField: "+esc(f.name):""}</span>${extra}${e&&!S.gast?`<span class="small">${(e.nutzung||[]).length?"Nutzung: "+esc(e.nutzung.join(", "))+" · ":""}${e.zustand?"Zustand: "+esc(e.zustand):""}${eStats(e.name).ges?" · Strecke: "+eStats(e.name).ges:""}</span><button class="btn" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}">Einrichtung öffnen</button>`:""}</div>`);
+    if(isDJ)lyr.bindTooltip(titel+(p.Stand?" · "+String(p.Stand).trim():""),{direction:"top",offset:[0,-12]});
+    else if(nm&&!st.line)lyr.bindTooltip(nm,{direction:"top",offset:[0,-6]});
+    lyr.addTo(g);
+  });
+  Object.keys(groups).forEach(k=>{MAPLAYERS[k]=groups[k];if(!MAPHIDDEN[k])groups[k].addTo(MAP);});
+  const all=L.featureGroup(Object.values(groups));
+  try{MAP.fitBounds(all.getBounds().pad(0.05));}catch(e){MAP.setView([47.87,11.02],13);}
+  const FS=L.Control.extend({onAdd(){const b=L.DomUtil.create("button","btn k-fs");b.type="button";L.DomEvent.disableClickPropagation(b);
+    const lab=()=>{const on=document.body.classList.contains("k-full");b.textContent=on?"Vollbild beenden":"Vollbild";b.setAttribute("aria-pressed",on);};lab();
+    b.onclick=()=>{kVollbild(!document.body.classList.contains("k-full"));lab();};return b;}});
+  new FS({position:"topright"}).addTo(MAP);
+  const GO=L.Control.extend({onAdd(){const b=L.DomUtil.create("button","btn k-fs");b.type="button";b.textContent="GOTO FORST3";b.title="Zurück zur Ansicht des ganzen Reviers";L.DomEvent.disableClickPropagation(b);
+    b.onclick=()=>{const g=MAPLAYERS["Jagdgrenze"]||all;try{MAP.fitBounds(g.getBounds().pad(0.05));}catch(e){MAP.setView([47.87,11.02],13);}};return b;}});
+  new GO({position:"topright"}).addTo(MAP);
+  try{const z=localStorage.getItem("f3-karte");if(z){const o=JSON.parse(z);MAP.setView([o.lat,o.lng],o.z);}}catch(e){}
+  MAP.on("moveend",()=>{try{localStorage.setItem("f3-karte",JSON.stringify({lat:MAP.getCenter().lat,lng:MAP.getCenter().lng,z:MAP.getZoom()}));}catch(e){}});
+  if(GEO&&navigator.geolocation){
+    const C=L.Control.extend({onAdd(){const b=L.DomUtil.create("button","btn");b.textContent="Mein Standort";b.type="button";L.DomEvent.disableClickPropagation(b);
+      b.onclick=()=>{navigator.geolocation.getCurrentPosition(pos=>{const ll=[pos.coords.latitude,pos.coords.longitude];if(MAP._me)MAP.removeLayer(MAP._me);MAP._me=L.circleMarker(ll,{radius:8,color:"#fff",weight:2,fillColor:"#1565c0",fillOpacity:1}).addTo(MAP).bindTooltip("Du");MAP.setView(ll,Math.max(MAP.getZoom(),16));},()=>toast("Standort nicht verfügbar."),{enableHighAccuracy:true,timeout:15000});};return b;}});
+    new C({position:"topleft"}).addTo(MAP);
+  }
+}
+function kVollbild(on){
+  document.body.classList.toggle("k-full",!!on);
+  if(MAP)setTimeout(()=>{try{MAP.invalidateSize();}catch(e){}},60);
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal&&document.body.classList.contains("k-full")){kVollbild(false);const b=document.querySelector(".k-fs");if(b)b.textContent="Vollbild";}});
+function eBedarfBlock(){
+  const l=S.einrichtungen.filter(e=>e.zustand==="reparaturbedürftig"||e.zustand==="gesperrt"||e.zustand==="prüfen"||e.zustand==="zu bauen");
+  if(!l.length)return "";
+  return `<section class="panel"><div class="panel-head"><h2>Einrichtungen mit Handlungsbedarf</h2><a class="btn" href="#einrichtungen">Alle Einrichtungen</a></div>
+    <div class="tw"><table><tbody>${l.map(e=>`<tr class="click" tabindex="0" data-act="edit" data-col="einrichtungen" data-id="${esc(e.id)}"><td class="wa">${esc(e.name)}</td><td>${esc(e.typ||"")}</td><td>${zChip(e.zustand)}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
